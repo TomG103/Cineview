@@ -1,0 +1,18 @@
+{
+  "name": "Cineview Director's Viewfinder",
+  "short_name": "Cineview",
+  "description": "Cinema camera lens & sensor framing viewfinder with .cube 3D LUTs and reference slates.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090B0F",
+  "theme_color": "#090B0F",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

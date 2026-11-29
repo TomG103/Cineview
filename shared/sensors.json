@@ -1,0 +1,162 @@
+[
+  {
+    "id": "arri_alexa_35_og",
+    "manufacturer": "ARRI",
+    "name": "ALEXA 35 Open Gate 4.6K",
+    "width_mm": 27.99,
+    "height_mm": 19.22,
+    "resolution": "4608x3164",
+    "base_iso": 800,
+    "format": "Super 35 Open Gate"
+  },
+  {
+    "id": "arri_mini_lf_og",
+    "manufacturer": "ARRI",
+    "name": "ALEXA Mini LF Open Gate 4.5K",
+    "width_mm": 36.70,
+    "height_mm": 25.54,
+    "resolution": "4448x3096",
+    "base_iso": 800,
+    "format": "Large Format Open Gate"
+  },
+  {
+    "id": "arri_alexa_65",
+    "manufacturer": "ARRI",
+    "name": "ALEXA 65 Open Gate 6.5K",
+    "width_mm": 54.12,
+    "height_mm": 25.58,
+    "resolution": "6560x3100",
+    "base_iso": 800,
+    "format": "65mm Digital"
+  },
+  {
+    "id": "bmd_ursa_cine_12k_lf",
+    "manufacturer": "Blackmagic Design",
+    "name": "URSA Cine 12K LF Open Gate",
+    "width_mm": 35.64,
+    "height_mm": 23.32,
+    "resolution": "12288x8040",
+    "base_iso": 800,
+    "format": "Full Frame Open Gate"
+  },
+  {
+    "id": "bmd_pyxis_6k_og",
+    "manufacturer": "Blackmagic Design",
+    "name": "PYXIS 6K Open Gate",
+    "width_mm": 36.00,
+    "height_mm": 24.00,
+    "resolution": "6048x4032",
+    "base_iso": 400,
+    "format": "Full Frame Open Gate"
+  },
+  {
+    "id": "bmd_bmpcc_6k_pro",
+    "manufacturer": "Blackmagic Design",
+    "name": "Pocket Cinema Camera 6K Pro",
+    "width_mm": 23.10,
+    "height_mm": 12.99,
+    "resolution": "6144x3456",
+    "base_iso": 400,
+    "format": "Super 35"
+  },
+  {
+    "id": "red_vraptor_8k_vv",
+    "manufacturer": "RED",
+    "name": "V-Raptor 8K VV",
+    "width_mm": 40.96,
+    "height_mm": 21.60,
+    "resolution": "8192x4320",
+    "base_iso": 800,
+    "format": "Vista Vision"
+  },
+  {
+    "id": "red_komodo_x_6k",
+    "manufacturer": "RED",
+    "name": "Komodo-X 6K S35",
+    "width_mm": 27.03,
+    "height_mm": 14.26,
+    "resolution": "6144x3240",
+    "base_iso": 800,
+    "format": "Super 35"
+  },
+  {
+    "id": "sony_venice_2_8k",
+    "manufacturer": "Sony",
+    "name": "VENICE 2 8.6K Full Frame",
+    "width_mm": 36.00,
+    "height_mm": 24.00,
+    "resolution": "8640x5760",
+    "base_iso": 800,
+    "format": "Full Frame 3:2"
+  },
+  {
+    "id": "sony_fx6_ff",
+    "manufacturer": "Sony",
+    "name": "FX6 / FX3 Full Frame",
+    "width_mm": 35.60,
+    "height_mm": 23.80,
+    "resolution": "4096x2160",
+    "base_iso": 800,
+    "format": "Full Frame"
+  },
+  {
+    "id": "canon_c400_ff",
+    "manufacturer": "Canon",
+    "name": "EOS C400 6K Full Frame",
+    "width_mm": 36.00,
+    "height_mm": 19.00,
+    "resolution": "6000x3164",
+    "base_iso": 800,
+    "format": "Full Frame DCI"
+  },
+  {
+    "id": "film_s35_4perf",
+    "manufacturer": "35mm Film",
+    "name": "Super 35mm 4-Perf Full Aperture",
+    "width_mm": 24.89,
+    "height_mm": 18.66,
+    "resolution": "4096x3072",
+    "base_iso": 500,
+    "format": "4-Perf Film Gate"
+  },
+  {
+    "id": "film_35mm_academy",
+    "manufacturer": "35mm Film",
+    "name": "35mm Academy 1.37:1",
+    "width_mm": 21.95,
+    "height_mm": 16.00,
+    "resolution": "4096x2986",
+    "base_iso": 250,
+    "format": "Academy Film"
+  },
+  {
+    "id": "film_vistavision",
+    "manufacturer": "35mm Film",
+    "name": "VistaVision 8-Perf Horizontal",
+    "width_mm": 37.72,
+    "height_mm": 24.92,
+    "resolution": "6144x4060",
+    "base_iso": 500,
+    "format": "8-Perf VistaVision"
+  },
+  {
+    "id": "film_super16",
+    "manufacturer": "16mm Film",
+    "name": "Super 16mm Motion Picture",
+    "width_mm": 12.52,
+    "height_mm": 7.41,
+    "resolution": "2048x1212",
+    "base_iso": 250,
+    "format": "Super 16mm"
+  },
+  {
+    "id": "film_imax_1570",
+    "manufacturer": "70mm Film",
+    "name": "IMAX 15/70mm Horizontal",
+    "width_mm": 70.41,
+    "height_mm": 52.63,
+    "resolution": "12000x8968",
+    "base_iso": 500,
+    "format": "15-Perf 65/70mm"
+  }
+]

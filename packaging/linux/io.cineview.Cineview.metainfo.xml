@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.cineview.Cineview</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Cineview</name>
+  <summary>Cinema director's viewfinder and framing reference tool</summary>
+  <description>
+    <p>
+      Cineview turns your device camera into a cinema director's viewfinder. Select film and digital cinema camera sensors, choose from built-in or custom lens profiles, toggle Open Gate and aspect ratio frame lines, preview real-time .cube 3D LUTs, and capture reference stills with an appended metadata slate.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.cineview.Cineview.desktop</launchable>
+  <url type="homepage">https://github.com/cineview/cineview</url>
+  <developer id="io.cineview">
+    <name>Cineview</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-11-29"/>
+  </releases>
+</component>

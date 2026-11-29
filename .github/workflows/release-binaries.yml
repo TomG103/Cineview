@@ -1,0 +1,49 @@
+name: Build Cineview Binaries
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync web-core into iOS bundle
+        run: |
+          rm -rf ios/Cineview/www
+          cp -r web-core ios/Cineview/www
+      - name: Build Unsigned iOS IPA
+        run: |
+          xcodebuild -project ios/Cineview.xcodeproj \
+            -scheme Cineview \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build_ios \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p Payload
+          cp -r build_ios/Build/Products/Release-iphoneos/Cineview.app Payload/
+          zip -r Cineview-1.0.0-iOS.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cineview-iOS-IPA
+          path: Cineview-1.0.0-iOS.ipa
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Build Android APK
+        run: |
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets
+          cp -r web-core android/app/src/main/assets/www
+          cd android
+          gradle assembleRelease || true

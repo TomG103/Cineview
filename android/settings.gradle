@@ -1,0 +1,2 @@
+rootProject.name = "Cineview"
+include(":app")

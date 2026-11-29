@@ -1,0 +1,308 @@
+[
+  {
+    "id": "arri_sig_18",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 18mm",
+    "focal_length_mm": 18.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "arri_sig_25",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 25mm",
+    "focal_length_mm": 25.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "arri_sig_35",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 35mm",
+    "focal_length_mm": 35.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "arri_sig_47",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 47mm",
+    "focal_length_mm": 47.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "arri_sig_75",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 75mm",
+    "focal_length_mm": 75.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "arri_sig_125",
+    "series": "ARRI Signature Prime",
+    "name": "ARRI Signature Prime 125mm",
+    "focal_length_mm": 125.0,
+    "max_t_stop": "T1.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_18",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 18mm",
+    "focal_length_mm": 18.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_25",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 25mm",
+    "focal_length_mm": 25.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_32",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 32mm",
+    "focal_length_mm": 32.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_50",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 50mm",
+    "focal_length_mm": 50.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_75",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 75mm",
+    "focal_length_mm": 75.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_s4_100",
+    "series": "Cooke S4/i",
+    "name": "Cooke S4/i 100mm",
+    "focal_length_mm": 100.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_16",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 16mm",
+    "focal_length_mm": 16.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_21",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 21mm",
+    "focal_length_mm": 21.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_27",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 27mm",
+    "focal_length_mm": 27.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_35",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 35mm",
+    "focal_length_mm": 35.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_50",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 50mm",
+    "focal_length_mm": 50.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "zeiss_mp_85",
+    "series": "Zeiss Master Prime",
+    "name": "Zeiss Master Prime 85mm",
+    "focal_length_mm": 85.0,
+    "max_t_stop": "T1.3",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "pana_c_40",
+    "series": "Panavision C-Series Anamorphic",
+    "name": "Panavision C-Series 40mm 2x",
+    "focal_length_mm": 40.0,
+    "max_t_stop": "T2.3",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "pana_c_50",
+    "series": "Panavision C-Series Anamorphic",
+    "name": "Panavision C-Series 50mm 2x",
+    "focal_length_mm": 50.0,
+    "max_t_stop": "T2.3",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "pana_c_75",
+    "series": "Panavision C-Series Anamorphic",
+    "name": "Panavision C-Series 75mm 2x",
+    "focal_length_mm": 75.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "pana_c_100",
+    "series": "Panavision C-Series Anamorphic",
+    "name": "Panavision C-Series 100mm 2x",
+    "focal_length_mm": 100.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "atlas_orion_32",
+    "series": "Atlas Orion Anamorphic",
+    "name": "Atlas Orion 32mm 2x",
+    "focal_length_mm": 32.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "atlas_orion_40",
+    "series": "Atlas Orion Anamorphic",
+    "name": "Atlas Orion 40mm 2x",
+    "focal_length_mm": 40.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "atlas_orion_65",
+    "series": "Atlas Orion Anamorphic",
+    "name": "Atlas Orion 65mm 2x",
+    "focal_length_mm": 65.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "atlas_orion_100",
+    "series": "Atlas Orion Anamorphic",
+    "name": "Atlas Orion 100mm 2x",
+    "focal_length_mm": 100.0,
+    "max_t_stop": "T2.0",
+    "squeeze": 2.0,
+    "custom": false
+  },
+  {
+    "id": "cooke_ana_40",
+    "series": "Cooke Anamorphic/i SF",
+    "name": "Cooke Anamorphic/i SF 40mm 1.8x",
+    "focal_length_mm": 40.0,
+    "max_t_stop": "T2.3",
+    "squeeze": 1.8,
+    "custom": false
+  },
+  {
+    "id": "cooke_ana_50",
+    "series": "Cooke Anamorphic/i SF",
+    "name": "Cooke Anamorphic/i SF 50mm 1.8x",
+    "focal_length_mm": 50.0,
+    "max_t_stop": "T2.3",
+    "squeeze": 1.8,
+    "custom": false
+  },
+  {
+    "id": "cooke_ana_85",
+    "series": "Cooke Anamorphic/i SF",
+    "name": "Cooke Anamorphic/i SF 85mm 1.8x",
+    "focal_length_mm": 85.0,
+    "max_t_stop": "T2.3",
+    "squeeze": 1.8,
+    "custom": false
+  },
+  {
+    "id": "angenieux_24",
+    "series": "Angenieux Optimo Zoom",
+    "name": "Angenieux Optimo 24-290mm @ 24mm",
+    "focal_length_mm": 24.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "angenieux_28",
+    "series": "Angenieux Optimo Zoom",
+    "name": "Angenieux Optimo 24-290mm @ 28mm",
+    "focal_length_mm": 28.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "angenieux_70",
+    "series": "Angenieux Optimo Zoom",
+    "name": "Angenieux Optimo 24-290mm @ 70mm",
+    "focal_length_mm": 70.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "angenieux_135",
+    "series": "Angenieux Optimo Zoom",
+    "name": "Angenieux Optimo 24-290mm @ 135mm",
+    "focal_length_mm": 135.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 1.0,
+    "custom": false
+  },
+  {
+    "id": "angenieux_290",
+    "series": "Angenieux Optimo Zoom",
+    "name": "Angenieux Optimo 24-290mm @ 290mm",
+    "focal_length_mm": 290.0,
+    "max_t_stop": "T2.8",
+    "squeeze": 1.0,
+    "custom": false
+  }
+]

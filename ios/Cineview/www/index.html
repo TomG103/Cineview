@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cineview" />
+  <meta name="theme-color" content="#090B0F" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <title>Cineview — Director's Viewfinder</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Cinema Telemetry & Primary Selectors -->
+    <header class="top-hud">
+      <div class="brand">
+        <span class="rec-dot"></span>
+        <span class="brand-name">CINEVIEW</span>
+      </div>
+
+      <div class="top-selectors">
+        <label class="hud-pill">
+          <span class="pill-tag">SENSOR</span>
+          <select id="sensorSelect" aria-label="Camera Sensor"></select>
+        </label>
+
+        <label class="hud-pill">
+          <span class="pill-tag">LENS</span>
+          <select id="lensSelect" aria-label="Lens Profile"></select>
+        </label>
+
+        <button id="addLensBtn" class="btn-chip accent" type="button" title="Add Custom Lens">+ Lens</button>
+
+        <label class="hud-pill">
+          <span class="pill-tag">ASPECT</span>
+          <select id="aspectSelect" aria-label="Aspect Ratio">
+            <option value="2.39">2.39:1 Scope</option>
+            <option value="2.35">2.35:1 Anamorphic</option>
+            <option value="2.00">2.00:1 Univisium</option>
+            <option value="1.85">1.85:1 DCI Flat</option>
+            <option value="1.7777778">16:9 HD/UHD</option>
+            <option value="1.66">1.66:1 Euro Wide</option>
+            <option value="1.50">3:2 Full Frame</option>
+            <option value="1.3333333">4:3 Academy</option>
+            <option value="1.00">1:1 Square</option>
+            <option value="0.5625">9:16 Vertical</option>
+          </select>
+        </label>
+
+        <button id="openGateBtn" class="btn-chip" type="button">OPEN GATE</button>
+
+        <label class="hud-pill">
+          <span class="pill-tag">GRID</span>
+          <select id="gridSelect" aria-label="Gridlines">
+            <option value="thirds" selected>Thirds</option>
+            <option value="crosshair">Crosshair</option>
+            <option value="golden">Golden Phi</option>
+            <option value="diagonals">Diagonals</option>
+            <option value="safe">Safe Zones</option>
+            <option value="none">Off</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="top-actions">
+        <button id="galleryBtn" class="btn-chip" type="button">Shots (<span id="shotCount">0</span>)</button>
+        <button id="drawerToggleBtn" class="btn-chip" type="button">LUT &amp; Cam</button>
+      </div>
+    </header>
+
+    <!-- Main Viewfinder Viewport -->
+    <main class="viewport-wrap" id="viewportWrap">
+      <video id="cameraVideo" playsinline autoplay muted style="display:none;"></video>
+      <canvas id="glCanvas"></canvas>
+      <canvas id="hudCanvas"></canvas>
+
+      <div id="toastBanner" class="toast hidden"></div>
+
+      <!-- Slide-Over Inspector Drawer (LUTs, Camera Calibration, Exposure) -->
+      <aside id="inspectorDrawer" class="drawer hidden">
+        <div class="drawer-header">
+          <span>CAMERA, .CUBE LUT &amp; SLATE</span>
+          <button id="closeDrawerBtn" class="btn-icon" type="button">&times;</button>
+        </div>
+
+        <section class="drawer-sec">
+          <h4>DEVICE CAMERA</h4>
+          <select id="cameraSelect" class="full-input"></select>
+          <div class="row-2">
+            <label>Base 35eq (mm)
+              <input id="devFocalInput" type="number" min="10" max="120" step="0.5" value="24" />
+            </label>
+            <label>Mask Opacity
+              <select id="maskSelect">
+                <option value="0">0% (Lines)</option>
+                <option value="0.35">35% Dim</option>
+                <option value="0.68" selected>68% Dim</option>
+                <option value="0.88">88% Dark</option>
+                <option value="1">100% Crop</option>
+              </select>
+            </label>
+          </div>
+          <label class="check-row">
+            <input id="surroundCheck" type="checkbox" checked />
+            <span>Director's Surround Context View</span>
+          </label>
+          <label>UI Touch Scale
+            <select id="uiScaleSelect" class="full-input">
+              <option value="1.0" selected>100% Comfortable</option>
+              <option value="1.15">115% Large</option>
+              <option value="1.30">130% Extra Large (On Set)</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="drawer-sec">
+          <h4>DISPLAY LUT (.CUBE)</h4>
+          <select id="lutSelect" class="full-input"></select>
+          <div class="lut-upload-row">
+            <label class="btn-chip accent file-btn">
+              Import .cube LUT
+              <input id="cubeFileInput" type="file" accept=".cube,.CUBE,text/plain" hidden />
+            </label>
+            <label class="check-row">
+              <input id="bakeLutCheck" type="checkbox" checked />
+              <span>Bake on Capture</span>
+            </label>
+          </div>
+          <label class="slider-row">
+            <span>LUT Intensity: <strong id="lutIntVal">100%</strong></span>
+            <input id="lutIntensity" type="range" min="0" max="100" value="100" />
+          </label>
+        </section>
+
+        <section class="drawer-sec">
+          <h4>EXPOSURE SLATE</h4>
+          <div class="row-2">
+            <label>T-Stop
+              <input id="expTStop" type="text" value="T2.8" />
+            </label>
+            <label>Shutter
+              <input id="expShutter" type="text" value="180° (1/48s)" />
+            </label>
+          </div>
+          <div class="row-2">
+            <label>ISO / EI
+              <input id="expIso" type="number" step="50" value="800" />
+            </label>
+            <label>WB (K)
+              <input id="expWb" type="number" step="100" value="5600" />
+            </label>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Bottom Slate & Shutter Control Deck -->
+    <footer class="bottom-hud">
+      <div class="shot-input-wrap">
+        <span class="pill-tag">SHOT</span>
+        <input id="shotNameInput" type="text" value="SC01_SH01_HERO" placeholder="Name shot..." />
+      </div>
+
+      <div id="telemetryReadout" class="telemetry-bar">
+        HFOV --° &bull; 35eq --mm
+      </div>
+
+      <button id="shutterBtn" class="shutter-btn" type="button" aria-label="Capture Framed Reference Still">
+        <span class="shutter-inner"></span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Add Custom Lens Modal -->
+  <div id="lensModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Add Custom Film Lens</h3>
+      <label>Brand / Series
+        <input id="custLensSeries" type="text" value="Custom Cinema Prime" />
+      </label>
+      <label>Lens Name
+        <input id="custLensName" type="text" placeholder="e.g. Leica Summilux-C 40mm" />
+      </label>
+      <div class="row-2">
+        <label>Focal Length (mm)
+          <input id="custLensFocal" type="number" min="4" max="600" step="0.5" value="40" />
+        </label>
+        <label>Max T-Stop
+          <input id="custLensTStop" type="text" value="T1.4" />
+        </label>
+      </div>
+      <label>Anamorphic Squeeze
+        <select id="custLensSqueeze">
+          <option value="1.0">1.0x (Spherical)</option>
+          <option value="1.33">1.33x Anamorphic</option>
+          <option value="1.5">1.5x Anamorphic</option>
+          <option value="1.8">1.8x Anamorphic</option>
+          <option value="2.0">2.0x Anamorphic</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button id="cancelLensModal" class="btn-chip" type="button">Cancel</button>
+        <button id="saveLensModal" class="btn-chip accent" type="button">Save Lens</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Captured Reference Shots Gallery Modal -->
+  <div id="galleryModal" class="modal-backdrop hidden">
+    <div class="modal-card wide">
+      <div class="drawer-header">
+        <span>CAPTURED REFERENCE SLATES</span>
+        <button id="closeGalleryModal" class="btn-icon" type="button">&times;</button>
+      </div>
+      <div id="galleryList" class="gallery-list"></div>
+    </div>
+  </div>
+
+  <script src="./catalog.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

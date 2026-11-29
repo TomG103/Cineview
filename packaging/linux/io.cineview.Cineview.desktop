@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Cineview
+GenericName=Cinema Viewfinder
+Comment=Director's viewfinder with cinema lens profiles, Open Gate framing, and .cube LUT preview
+Exec=cineview
+Icon=io.cineview.Cineview
+Terminal=false
+Categories=AudioVideo;Video;Graphics;Photography;
+StartupNotify=true

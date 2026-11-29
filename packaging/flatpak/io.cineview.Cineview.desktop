@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Cineview
+GenericName=Cinema Director's Viewfinder
+Comment=Frame film lenses across cinema camera sensors with .cube LUTs and shot slates
+Exec=cineview
+Icon=io.cineview.Cineview
+Terminal=false
+Categories=AudioVideo;Video;Photography;
+Keywords=camera;cinema;viewfinder;lens;lut;film;
+StartupNotify=true

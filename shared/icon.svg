@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1A202C"/>
+      <stop offset="100%" stop-color="#090B0F"/>
+    </radialGradient>
+    <radialGradient id="glassGrad" cx="42%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#1E3A5F" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#0D192B" stop-opacity="0.96"/>
+      <stop offset="85%" stop-color="#070A10"/>
+      <stop offset="100%" stop-color="#182232"/>
+    </radialGradient>
+    <linearGradient id="anamorphicFlare" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#00D4FF" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#00D4FF" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#E6FBFF" stop-opacity="0.95"/>
+      <stop offset="75%" stop-color="#F59E0B" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="barrelRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B4252"/>
+      <stop offset="50%" stop-color="#161A22"/>
+      <stop offset="100%" stop-color="#2E3440"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App Icon Rounded Background -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bgGrad)" stroke="#2A3140" stroke-width="4"/>
+
+  <!-- Outer Cinema Lens Barrel -->
+  <circle cx="256" cy="256" r="176" fill="url(#barrelRing)" stroke="#434C5E" stroke-width="3"/>
+  <circle cx="256" cy="256" r="154" fill="#0B0E14" stroke="#232936" stroke-width="2"/>
+
+  <!-- Focus Gear Teeth Marks -->
+  <g stroke="#F59E0B" stroke-width="2.5" stroke-opacity="0.7" stroke-linecap="round">
+    <line x1="256" y1="88" x2="256" y2="98"/>
+    <line x1="256" y1="414" x2="256" y2="424"/>
+    <line x1="88" y1="256" x2="98" y2="256"/>
+    <line x1="414" y1="256" x2="424" y2="256"/>
+  </g>
+
+  <!-- Inner Glass Element -->
+  <circle cx="256" cy="256" r="132" fill="url(#glassGrad)" stroke="#1F2937" stroke-width="3"/>
+
+  <!-- Subtle Coating Reflections -->
+  <ellipse cx="212" cy="204" rx="44" ry="22" transform="rotate(-28 212 204)" fill="#38BDF8" fill-opacity="0.16"/>
+  <ellipse cx="304" cy="306" rx="28" ry="12" transform="rotate(-28 304 306)" fill="#F59E0B" fill-opacity="0.14"/>
+
+  <!-- Anamorphic Horizontal Streak -->
+  <rect x="64" y="253" width="384" height="6" rx="3" fill="url(#anamorphicFlare)"/>
+
+  <!-- 2.39:1 Scope Frame Reticle -->
+  <g stroke="#F8FAFC" stroke-width="4" fill="none" stroke-linecap="square">
+    <!-- Top-Left -->
+    <polyline points="146,222 146,198 176,198"/>
+    <!-- Top-Right -->
+    <polyline points="366,222 366,198 336,198"/>
+    <!-- Bottom-Left -->
+    <polyline points="146,290 146,314 176,314"/>
+    <!-- Bottom-Right -->
+    <polyline points="366,290 366,314 336,314"/>
+  </g>
+
+  <!-- Center Amber Crosshair -->
+  <g stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round">
+    <line x1="244" y1="256" x2="268" y2="256"/>
+    <line x1="256" y1="244" x2="256" y2="268"/>
+  </g>
+
+  <!-- Tally Dot -->
+  <circle cx="404" cy="108" r="14" fill="#EF4444"/>
+  <circle cx="404" cy="108" r="18" fill="none" stroke="#EF4444" stroke-opacity="0.35" stroke-width="3"/>
+</svg>
