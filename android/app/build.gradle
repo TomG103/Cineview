@@ -14,9 +14,23 @@ android {
         versionName "1.0.0"
     }
 
+    signingConfigs {
+        release {
+            def ksFile = rootProject.file("keystore/cineview-release.jks")
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv("CINEVIEW_KS_PASS") ?: "${CINEVIEW_KS_PASS}"
+                keyAlias System.getenv("CINEVIEW_KEY_ALIAS") ?: "cineview"
+                keyPassword System.getenv("CINEVIEW_KEY_PASS") ?: "${CINEVIEW_KS_PASS}"
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            def ksFile = rootProject.file("keystore/cineview-release.jks")
+            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
     compileOptions {

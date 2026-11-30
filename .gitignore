@@ -1,1 +1,9 @@
 dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/keystore/
+build_ios/
+Payload/
+*.ipa
+*.apk

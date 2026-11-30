@@ -7,6 +7,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.net.Uri;
@@ -16,7 +17,10 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.SizeF;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -29,6 +33,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.OutputStream;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 1001;
@@ -37,13 +42,19 @@ public class MainActivity extends Activity {
     private WebView webView;
     ValueCallback<Uri[]> filePathCallback;
 
+    volatile float safeTopDp = 0f;
+    volatile float safeRightDp = 0f;
+    volatile float safeBottomDp = 0f;
+    volatile float safeLeftDp = 0f;
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyImmersiveMode();
 
         webView = new WebView(this);
-        webView.setBackgroundColor(0xFF090B0F);
+        webView.setBackgroundColor(0xFF06080C);
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
         WebSettings ws = webView.getSettings();
@@ -55,16 +66,92 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
 
         webView.addJavascriptInterface(new CineviewBridge(this), "CineviewNative");
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pushSafeInsetsToWeb();
+            }
+        });
         webView.setWebChromeClient(new CineviewWebChromeClient(this));
 
+        webView.setOnApplyWindowInsetsListener((v, insets) -> {
+            float density = Math.max(1f, getResources().getDisplayMetrics().density);
+            int topPx = 0;
+            int rightPx = 0;
+            int bottomPx = 0;
+            int leftPx = 0;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
+                topPx = cutout.top;
+                rightPx = cutout.right;
+                bottomPx = cutout.bottom;
+                leftPx = cutout.left;
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                DisplayCutout cutout = insets.getDisplayCutout();
+                if (cutout != null) {
+                    topPx = cutout.getSafeInsetTop();
+                    rightPx = cutout.getSafeInsetRight();
+                    bottomPx = cutout.getSafeInsetBottom();
+                    leftPx = cutout.getSafeInsetLeft();
+                }
+            }
+
+            safeTopDp = topPx / density;
+            safeRightDp = rightPx / density;
+            safeBottomDp = bottomPx / density;
+            safeLeftDp = leftPx / density;
+            pushSafeInsetsToWeb();
+            return insets;
+        });
+
         setContentView(webView);
+        webView.requestApplyInsets();
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
         } else {
             loadApp();
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveMode();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyImmersiveMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    private void pushSafeInsetsToWeb() {
+        if (webView == null) return;
+        final String js = String.format(
+                Locale.US,
+                "window.CineviewApplySafeInsets && window.CineviewApplySafeInsets(%.1f, %.1f, %.1f, %.1f);",
+                safeTopDp, safeRightDp, safeBottomDp, safeLeftDp);
+        webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
     private void loadApp() {
@@ -92,6 +179,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
@@ -154,10 +242,10 @@ class CineviewWebChromeClient extends WebChromeClient {
 }
 
 class CineviewBridge {
-    private final Context context;
+    private final MainActivity activity;
 
-    CineviewBridge(Context context) {
-        this.context = context;
+    CineviewBridge(MainActivity activity) {
+        this.activity = activity;
     }
 
     @JavascriptInterface
@@ -171,10 +259,18 @@ class CineviewBridge {
     }
 
     @JavascriptInterface
+    public String getSafeInsetsJson() {
+        return String.format(
+                Locale.US,
+                "{\"top\":%.1f,\"right\":%.1f,\"bottom\":%.1f,\"left\":%.1f}",
+                activity.safeTopDp, activity.safeRightDp, activity.safeBottomDp, activity.safeLeftDp);
+    }
+
+    @JavascriptInterface
     public String getCameraListJson() {
         JSONArray arr = new JSONArray();
         try {
-            CameraManager cm = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+            CameraManager cm = (CameraManager) activity.getSystemService(Context.CAMERA_SERVICE);
             if (cm != null) {
                 for (String id : cm.getCameraIdList()) {
                     CameraCharacteristics cc = cm.getCameraCharacteristics(id);
@@ -213,9 +309,9 @@ class CineviewBridge {
                 cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cineview");
             }
 
-            Uri uri = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            Uri uri = activity.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) return false;
-            try (OutputStream os = context.getContentResolver().openOutputStream(uri)) {
+            try (OutputStream os = activity.getContentResolver().openOutputStream(uri)) {
                 if (os == null) return false;
                 os.write(bytes);
             }

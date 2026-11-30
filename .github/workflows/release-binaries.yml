@@ -10,22 +10,33 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Sync web-core into iOS bundle
         run: |
           rm -rf ios/Cineview/www
-          cp -r web-core ios/Cineview/www
+          mkdir -p ios/Cineview/www
+          cp -a web-core/. ios/Cineview/www/
+
       - name: Build Unsigned iOS IPA
         run: |
+          rm -rf "$RUNNER_TEMP/build_ios" Payload Cineview-1.0.0-iOS.ipa
           xcodebuild -project ios/Cineview.xcodeproj \
             -scheme Cineview \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build_ios \
+            -derivedDataPath "$RUNNER_TEMP/build_ios" \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
           mkdir -p Payload
-          cp -r build_ios/Build/Products/Release-iphoneos/Cineview.app Payload/
-          zip -r Cineview-1.0.0-iOS.ipa Payload
+          cp -R "$RUNNER_TEMP/build_ios/Build/Products/Release-iphoneos/Cineview.app" Payload/
+          codesign --force --deep --sign - Payload/Cineview.app
+          ditto -c -k --sequesterRsrc --keepParent Payload Cineview-1.0.0-iOS.ipa
+          ls -lh Cineview-1.0.0-iOS.ipa
+
       - uses: actions/upload-artifact@v4
         with:
           name: Cineview-iOS-IPA
@@ -35,15 +46,48 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Build Android APK
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Ensure Android SDK 34 & Licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Sync web-core and Build Signed Android APK
         run: |
           rm -rf android/app/src/main/assets/www
-          mkdir -p android/app/src/main/assets
-          cp -r web-core android/app/src/main/assets/www
-          cd android
-          gradle assembleRelease || true
+          mkdir -p android/app/src/main/assets/www android/keystore
+          cp -a web-core/. android/app/src/main/assets/www/
+          if [ ! -f android/keystore/cineview-release.jks ]; then
+            keytool -genkeypair \
+              -keystore android/keystore/cineview-release.jks \
+              -storepass ${CINEVIEW_KS_PASS} \
+              -keypass ${CINEVIEW_KS_PASS} \
+              -alias cineview \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Cineview, OU=Mobile, O=Cineview, L=Arch, S=Linux, C=US"
+          fi
+          gradle -p android assembleRelease --no-daemon --stacktrace
+          cp android/app/build/outputs/apk/release/app-release.apk Cineview-1.0.0-Android.apk
+          ls -lh Cineview-1.0.0-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cineview-Android-APK
+          path: Cineview-1.0.0-Android.apk

@@ -20,6 +20,7 @@ namespace cineview {
 
 struct ShotMetadata {
     std::string shot_name = "SC01_SH01";
+    std::string scene_note = "";
     FramingConfig framing;
     FramingResult result;
     ExposureSettings exposure;
@@ -231,9 +232,12 @@ public:
             ? (meta.lut_name + " (" + std::to_string(static_cast<int>(std::round(meta.lut_intensity * 100))) + "%)")
             : ("Bypass (" + meta.lut_name + " Preview Only)");
 
-        draw_text(pad_x, y0, col_w - 18,
-                  "<span font='Sans Bold 9' foreground='#F59E0B'>SHOT NAME</span>\n"
-                  "<span font='Sans Bold 17' foreground='#F8FAFC'>" + esc(meta.shot_name) + "</span>");
+        std::string shot_markup = "<span font='Sans Bold 9' foreground='#F59E0B'>SHOT NAME</span>\n"
+                                  "<span font='Sans Bold 17' foreground='#F8FAFC'>" + esc(meta.shot_name) + "</span>";
+        if (!meta.scene_note.empty()) {
+            shot_markup += "\n<span font='Sans 10' foreground='#94A3B8'>" + esc(meta.scene_note) + "</span>";
+        }
+        draw_text(pad_x, y0, col_w - 18, shot_markup);
         draw_text(pad_x, y1, col_w - 18,
                   "<span font='Sans Bold 9' foreground='#94A3B8'>LUT / TIMESTAMP</span>\n"
                   "<span font='Sans 11' foreground='#CBD5E1'>" + esc(lut_disp) + "\n" + esc(meta.timestamp_str) + "</span>");

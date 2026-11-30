@@ -29,10 +29,23 @@ BUILD_TMP="/tmp/cineview_apk_build"
 rm -rf "$BUILD_TMP"
 mkdir -p "$BUILD_TMP/res_flat" "$BUILD_TMP/gen" "$BUILD_TMP/classes" "$BUILD_TMP/dex" "$ROOT/dist/android"
 
+# Generate legacy-compatible manifest with package attribute & uses-sdk for manual aapt2 link
+python3 - "$ROOT/android/app/src/main/AndroidManifest.xml" "$BUILD_TMP/AndroidManifest.xml" << 'PYEOF'
+import sys
+from pathlib import Path
+
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+if 'package="' not in src:
+    src = src.replace('<manifest ', '<manifest package="io.cineview.app" ', 1)
+Path(sys.argv[2]).write_text(src, encoding="utf-8")
+PYEOF
+
 "$AAPT2" compile --dir "$ROOT/android/app/src/main/res" -o "$BUILD_TMP/res.zip"
 "$AAPT2" link \
     -o "$BUILD_TMP/unaligned.apk" \
-    --manifest "$ROOT/android/app/src/main/AndroidManifest.xml" \
+    --manifest "$BUILD_TMP/AndroidManifest.xml" \
+    --min-sdk-version 26 \
+    --target-sdk-version 34 \
     -I "$ANDROID_JAR" \
     --java "$BUILD_TMP/gen" \
     "$BUILD_TMP/res.zip"

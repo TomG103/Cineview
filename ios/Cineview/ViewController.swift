@@ -7,10 +7,12 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
     private var webView: WKWebView!
 
     override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.035, green: 0.043, blue: 0.059, alpha: 1.0)
+        view.backgroundColor = UIColor(red: 0.024, green: 0.031, blue: 0.047, alpha: 1.0)
 
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -23,7 +25,8 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         let bridgeScript = """
         window.CineviewNative = {
           getDeviceName: function() { return "\(UIDevice.current.model) (\(UIDevice.current.systemName) \(UIDevice.current.systemVersion))"; },
-          getCameraListJson: function() { return \(escapedCameraMetadataJson()); }
+          getCameraListJson: function() { return \(escapedCameraMetadataJson()); },
+          getSafeInsetsJson: function() { return \(escapedSafeInsetsJson()); }
         };
         """
         contentController.addUserScript(WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -33,6 +36,8 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.isOpaque = false
         webView.backgroundColor = view.backgroundColor
+        webView.scrollView.bounces = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.uiDelegate = self
         view.addSubview(webView)
 
@@ -43,6 +48,45 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
                 }
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        pushSafeInsetsToWeb()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        pushSafeInsetsToWeb()
+    }
+
+    private func pushSafeInsetsToWeb() {
+        let i = view.safeAreaInsets
+        let js = String(
+            format: "window.CineviewApplySafeInsets && window.CineviewApplySafeInsets(%.1f, %.1f, %.1f, %.1f);",
+            Double(i.top), Double(i.right), Double(i.bottom), Double(i.left)
+        )
+        webView?.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private func escapedSafeInsetsJson() -> String {
+        let i = view.safeAreaInsets
+        let dict: [String: Double] = [
+            "top": Double(i.top),
+            "right": Double(i.right),
+            "bottom": Double(i.bottom),
+            "left": Double(i.left),
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              let jsonStr = String(data: data, encoding: .utf8) else {
+            return "\"{\\\"top\\\":0,\\\"right\\\":0,\\\"bottom\\\":0,\\\"left\\\":0}\""
+        }
+        let escaped = jsonStr
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     private func escapedCameraMetadataJson() -> String {

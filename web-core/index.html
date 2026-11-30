@@ -6,178 +6,178 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Cineview" />
-  <meta name="theme-color" content="#090B0F" />
+  <meta name="theme-color" content="#06080c" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <title>Cineview — Director's Viewfinder</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- Top Cinema Telemetry & Primary Selectors -->
-    <header class="top-hud">
-      <div class="brand">
-        <span class="rec-dot"></span>
-        <span class="brand-name">CINEVIEW</span>
+  <div id="app" class="cine-shell">
+    <!-- Top Cinema Bezel -->
+    <header class="top-bezel" aria-label="Primary Cinema Controls">
+      <button id="menuSensorBtn" class="bezel-readout align-left" type="button" aria-haspopup="dialog" aria-expanded="false">
+        <span id="topFormatLine" class="ro-primary amber">4.6K / Super 35 / 2.39:1</span>
+        <span id="topSensorLine" class="ro-secondary">ARRI ALEXA 35</span>
+      </button>
+
+      <div class="bezel-center-group">
+        <button id="prevAspectBtn" class="step-tri" type="button" title="Previous Aspect Ratio" aria-label="Previous Aspect Ratio">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="11,2 4,8 11,14" /></svg>
+        </button>
+
+        <button id="menuExposureBtn" class="bezel-readout align-center" type="button" aria-haspopup="dialog" aria-expanded="false">
+          <span id="topOpticsLine" class="ro-primary cyan">HFOV --° &bull; 35eq --mm</span>
+          <span id="topExposureLine" class="ro-secondary tabular"><strong>T2.8</strong> 180° <strong>800</strong>ISO <strong>5600</strong>K</span>
+        </button>
+
+        <button id="nextAspectBtn" class="step-tri" type="button" title="Next Aspect Ratio" aria-label="Next Aspect Ratio">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="5,2 12,8 5,14" /></svg>
+        </button>
       </div>
 
-      <div class="top-selectors">
-        <label class="hud-pill">
-          <span class="pill-tag">SENSOR</span>
-          <select id="sensorSelect" aria-label="Camera Sensor"></select>
-        </label>
-
-        <label class="hud-pill">
-          <span class="pill-tag">LENS</span>
-          <select id="lensSelect" aria-label="Lens Profile"></select>
-        </label>
-
-        <button id="addLensBtn" class="btn-chip accent" type="button" title="Add Custom Lens">+ Lens</button>
-
-        <label class="hud-pill">
-          <span class="pill-tag">ASPECT</span>
-          <select id="aspectSelect" aria-label="Aspect Ratio">
-            <option value="2.39">2.39:1 Scope</option>
-            <option value="2.35">2.35:1 Anamorphic</option>
-            <option value="2.00">2.00:1 Univisium</option>
-            <option value="1.85">1.85:1 DCI Flat</option>
-            <option value="1.7777778">16:9 HD/UHD</option>
-            <option value="1.66">1.66:1 Euro Wide</option>
-            <option value="1.50">3:2 Full Frame</option>
-            <option value="1.3333333">4:3 Academy</option>
-            <option value="1.00">1:1 Square</option>
-            <option value="0.5625">9:16 Vertical</option>
-          </select>
-        </label>
-
-        <button id="openGateBtn" class="btn-chip" type="button">OPEN GATE</button>
-
-        <label class="hud-pill">
-          <span class="pill-tag">GRID</span>
-          <select id="gridSelect" aria-label="Gridlines">
-            <option value="thirds" selected>Thirds</option>
-            <option value="crosshair">Crosshair</option>
-            <option value="golden">Golden Phi</option>
-            <option value="diagonals">Diagonals</option>
-            <option value="safe">Safe Zones</option>
-            <option value="none">Off</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="top-actions">
-        <button id="galleryBtn" class="btn-chip" type="button">Shots (<span id="shotCount">0</span>)</button>
-        <button id="drawerToggleBtn" class="btn-chip" type="button">LUT &amp; Cam</button>
-      </div>
+      <button id="menuLensSeriesBtn" class="bezel-readout align-right" type="button" aria-haspopup="dialog" aria-expanded="false">
+        <span id="topSeriesLine" class="ro-primary amber">ARRI Signature Prime</span>
+        <span id="topLensSubLine" class="ro-secondary">T1.8 &bull; Spherical</span>
+      </button>
     </header>
 
-    <!-- Main Viewfinder Viewport -->
-    <main class="viewport-wrap" id="viewportWrap">
-      <video id="cameraVideo" playsinline autoplay muted style="display:none;"></video>
-      <canvas id="glCanvas"></canvas>
-      <canvas id="hudCanvas"></canvas>
+    <!-- Middle Stage: Left Rail + Central Viewfinder + Right Rail -->
+    <div class="stage-row">
+      <nav class="side-rail left-rail" aria-label="Optics & Device Tools">
+        <button id="helpTelemetryBtn" class="rail-btn" type="button" title="Optical Telemetry & Help" aria-label="Optical Telemetry & Help">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9.6 8.8a2.7 2.7 0 0 1 5.1 1.1c0 1.8-2.3 2.3-2.3 3.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="12.4" cy="17.5" r="1.25" fill="currentColor"/>
+          </svg>
+        </button>
+        <div class="rail-spacer"></div>
+        <button id="deviceSettingsBtn" class="rail-btn" type="button" title="Device Camera & Calibration" aria-label="Device Camera & Calibration">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </nav>
 
-      <div id="toastBanner" class="toast hidden"></div>
+      <main class="viewport-wrap" id="viewportWrap">
+        <video id="cameraVideo" playsinline autoplay muted style="display:none;"></video>
+        <canvas id="glCanvas"></canvas>
+        <canvas id="hudCanvas"></canvas>
 
-      <!-- Slide-Over Inspector Drawer (LUTs, Camera Calibration, Exposure) -->
-      <aside id="inspectorDrawer" class="drawer hidden">
-        <div class="drawer-header">
-          <span>CAMERA, .CUBE LUT &amp; SLATE</span>
-          <button id="closeDrawerBtn" class="btn-icon" type="button">&times;</button>
+        <!-- Vertical LUT Intensity Overlay (Toggled from LUT menu) -->
+        <div id="lutVerticalOverlay" class="lut-vslider-overlay hidden" aria-label="Quick LUT Intensity">
+          <span id="lutQuickPct" class="lut-quick-pct">100%</span>
+          <div class="lut-vslider-track-wrap">
+            <input id="lutVerticalRange" class="lut-vslider-input" type="range" min="0" max="100" value="100" aria-label="LUT Intensity Percentage" />
+          </div>
+          <span id="lutQuickTag" class="lut-quick-tag">LUT</span>
         </div>
 
-        <section class="drawer-sec">
-          <h4>DEVICE CAMERA</h4>
-          <select id="cameraSelect" class="full-input"></select>
-          <div class="row-2">
-            <label>Base 35eq (mm)
-              <input id="devFocalInput" type="number" min="10" max="120" step="0.5" value="24" />
-            </label>
-            <label>Mask Opacity
-              <select id="maskSelect">
-                <option value="0">0% (Lines)</option>
-                <option value="0.35">35% Dim</option>
-                <option value="0.68" selected>68% Dim</option>
-                <option value="0.88">88% Dark</option>
-                <option value="1">100% Crop</option>
-              </select>
-            </label>
-          </div>
-          <label class="check-row">
-            <input id="surroundCheck" type="checkbox" checked />
-            <span>Director's Surround Context View</span>
-          </label>
-          <label>UI Touch Scale
-            <select id="uiScaleSelect" class="full-input">
-              <option value="1.0" selected>100% Comfortable</option>
-              <option value="1.15">115% Large</option>
-              <option value="1.30">130% Extra Large (On Set)</option>
-            </select>
-          </label>
-        </section>
+        <div id="toastBanner" class="toast hidden"></div>
+      </main>
 
-        <section class="drawer-sec">
-          <h4>DISPLAY LUT (.CUBE)</h4>
-          <select id="lutSelect" class="full-input"></select>
-          <div class="lut-upload-row">
-            <label class="btn-chip accent file-btn">
-              Import .cube LUT
-              <input id="cubeFileInput" type="file" accept=".cube,.CUBE,text/plain" hidden />
-            </label>
-            <label class="check-row">
-              <input id="bakeLutCheck" type="checkbox" checked />
-              <span>Bake on Capture</span>
-            </label>
-          </div>
-          <label class="slider-row">
-            <span>LUT Intensity: <strong id="lutIntVal">100%</strong></span>
-            <input id="lutIntensity" type="range" min="0" max="100" value="100" />
-          </label>
-        </section>
+      <nav class="side-rail right-rail" aria-label="Framing & Look Tools">
+        <button id="maskMenuBtn" class="rail-btn" type="button" title="Frame Mask Opacity" aria-label="Frame Mask Opacity">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="5.5" width="17" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="7" y="8.5" width="10" height="7" rx="1" fill="currentColor" opacity="0.8"/>
+          </svg>
+        </button>
 
-        <section class="drawer-sec">
-          <h4>EXPOSURE SLATE</h4>
-          <div class="row-2">
-            <label>T-Stop
-              <input id="expTStop" type="text" value="T2.8" />
-            </label>
-            <label>Shutter
-              <input id="expShutter" type="text" value="180° (1/48s)" />
-            </label>
-          </div>
-          <div class="row-2">
-            <label>ISO / EI
-              <input id="expIso" type="number" step="50" value="800" />
-            </label>
-            <label>WB (K)
-              <input id="expWb" type="number" step="100" value="5600" />
-            </label>
-          </div>
-        </section>
-      </aside>
-    </main>
+        <button id="gridMenuBtn" class="rail-btn active-cyan" type="button" title="Composition Gridlines" aria-label="Composition Gridlines">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3.5 9h17M3.5 15h17M9 4.5v15M15 4.5v15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
 
-    <!-- Bottom Slate & Shutter Control Deck -->
-    <footer class="bottom-hud">
-      <div class="shot-input-wrap">
-        <span class="pill-tag">SHOT</span>
-        <input id="shotNameInput" type="text" value="SC01_SH01_HERO" placeholder="Name shot..." />
+        <button id="lutMenuBtn" class="rail-btn rail-text-btn" type="button" title="Display .cube LUT" aria-label="Display .cube LUT">
+          <span>LUT</span>
+        </button>
+
+        <button id="openGateQuickBtn" class="rail-btn rail-text-btn" type="button" title="Toggle Open Gate" aria-label="Toggle Open Gate">
+          <span>OG</span>
+        </button>
+
+        <button id="surroundQuickBtn" class="rail-btn active-amber" type="button" title="Toggle Director Surround View" aria-label="Toggle Director Surround View">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="12" cy="12" r="2" fill="currentColor"/>
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Cinema Deck -->
+    <footer class="bottom-bezel" aria-label="Slate, Focal Length, and Shutter">
+      <div class="slate-cluster">
+        <button id="galleryBtn" class="folder-btn" type="button" title="Captured Reference Shots" aria-label="Captured Reference Shots">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3.5 6.5A2 2 0 0 1 5.5 4.5h4.2l1.8 2H18.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11z" fill="currentColor"/>
+          </svg>
+          <span id="shotCount" class="shot-badge">0</span>
+        </button>
+
+        <button id="slateEditBtn" class="slate-readout" type="button" aria-haspopup="dialog" aria-expanded="false">
+          <span id="slateTitleDisp" class="slate-title">SC01_SH01_HERO</span>
+          <span id="slateSubDisp" class="slate-sub">EXT. LOCATION - DAY</span>
+        </button>
       </div>
 
-      <div id="telemetryReadout" class="telemetry-bar">
-        HFOV --° &bull; 35eq --mm
+      <div class="focal-cluster">
+        <button id="prevLensBtn" class="step-tri" type="button" title="Previous Focal Length" aria-label="Previous Focal Length">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="11,2 4,8 11,14" /></svg>
+        </button>
+
+        <button id="focalPickerBtn" class="focal-hero-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+          <span id="focalHeroNum" class="focal-hero-num">35</span>
+          <span class="focal-hero-meta">
+            <svg class="fov-cone-icon" viewBox="0 0 24 16" aria-hidden="true">
+              <path d="M12 14L2.5 4.5a13.5 13.5 0 0 1 19 0L12 14z" fill="currentColor" opacity="0.85"/>
+            </svg>
+            <span id="focalHeroUnit" class="focal-hero-unit">mm</span>
+          </span>
+        </button>
+
+        <button id="nextLensBtn" class="step-tri" type="button" title="Next Focal Length" aria-label="Next Focal Length">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="5,2 12,8 5,14" /></svg>
+        </button>
       </div>
 
-      <button id="shutterBtn" class="shutter-btn" type="button" aria-label="Capture Framed Reference Still">
-        <span class="shutter-inner"></span>
-      </button>
+      <div class="shutter-cluster">
+        <button id="shutterBtn" class="shutter-btn" type="button" aria-label="Capture Framed Reference Still">
+          <span class="shutter-inner"></span>
+        </button>
+        <div class="shutter-mode-tag" aria-hidden="true">
+          <span class="active">PHOTO</span>
+          <span>SLATE</span>
+        </div>
+      </div>
     </footer>
   </div>
+
+  <!-- Universal Touch-Friendly Pop-Down Sheet -->
+  <div id="popdownBackdrop" class="popdown-backdrop hidden" role="presentation">
+    <section id="popdownSheet" class="popdown-sheet" role="dialog" aria-modal="true" aria-labelledby="popdownTitle">
+      <div class="popdown-header">
+        <span id="popdownTitle" class="popdown-title">MENU</span>
+        <button id="closePopdownBtn" class="btn-icon" type="button" aria-label="Close Menu">&times;</button>
+      </div>
+      <div id="popdownBody" class="popdown-body"></div>
+    </section>
+  </div>
+
+  <!-- Hidden file input for .cube LUT import (triggered inside LUT pop-down) -->
+  <input id="cubeFileInput" type="file" accept=".cube,.CUBE,text/plain" hidden />
 
   <!-- Add Custom Lens Modal -->
   <div id="lensModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>Add Custom Film Lens</h3>
+      <div class="drawer-header">
+        <span>ADD CUSTOM FILM LENS</span>
+        <button id="closeLensModalX" class="btn-icon" type="button" aria-label="Close">&times;</button>
+      </div>
       <label>Brand / Series
         <input id="custLensSeries" type="text" value="Custom Cinema Prime" />
       </label>
@@ -213,7 +213,7 @@
     <div class="modal-card wide">
       <div class="drawer-header">
         <span>CAPTURED REFERENCE SLATES</span>
-        <button id="closeGalleryModal" class="btn-icon" type="button">&times;</button>
+        <button id="closeGalleryModal" class="btn-icon" type="button" aria-label="Close">&times;</button>
       </div>
       <div id="galleryList" class="gallery-list"></div>
     </div>

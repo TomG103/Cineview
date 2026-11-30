@@ -5,6 +5,47 @@
   const CATALOG = window.CINEVIEW_CATALOG || { sensors: [], lenses: [], luts: [] };
   const STORAGE_KEY_LENSES = "cineview_custom_lenses_v1";
   const STORAGE_KEY_UI_SCALE = "cineview_ui_scale_v1";
+  const STORAGE_KEY_SHOT_NAME = "cineview_shot_name_v1";
+  const STORAGE_KEY_SCENE_NOTE = "cineview_scene_note_v1";
+
+  const ASPECT_PRESETS = [
+    { value: 2.39, short: "2.39:1", label: "2.39:1 Scope" },
+    { value: 2.35, short: "2.35:1", label: "2.35:1 Anamorphic" },
+    { value: 2.0, short: "2.00:1", label: "2.00:1 Univisium" },
+    { value: 1.85, short: "1.85:1", label: "1.85:1 DCI Flat" },
+    { value: 16 / 9, short: "16:9", label: "16:9 HD/UHD" },
+    { value: 1.66, short: "1.66:1", label: "1.66:1 Euro Wide" },
+    { value: 1.5, short: "3:2", label: "3:2 Full Frame" },
+    { value: 4 / 3, short: "4:3", label: "4:3 Academy" },
+    { value: 1.0, short: "1:1", label: "1:1 Square" },
+    { value: 9 / 16, short: "9:16", label: "9:16 Vertical" },
+  ];
+
+  const GRID_PRESETS = [
+    { id: "thirds", label: "Rule of Thirds", desc: "Classic 3×3 cinema framing grid" },
+    { id: "crosshair", label: "Center Crosshair", desc: "Precision optical center reticle" },
+    { id: "golden", label: "Golden Ratio (Phi)", desc: "0.382 / 0.618 phi composition lines" },
+    { id: "diagonals", label: "Diagonals", desc: "Corner-to-corner dynamic balance" },
+    { id: "safe", label: "Action & Title Safe", desc: "90% Action & 80% Title safe boxes" },
+    { id: "none", label: "Off (Clean Frame)", desc: "No interior gridlines" },
+  ];
+
+  const MASK_PRESETS = [
+    { value: 0, label: "0% Lines Only", desc: "Unmasked frame border only" },
+    { value: 0.35, label: "35% Light Dim", desc: "Subtle surround context visibility" },
+    { value: 0.68, label: "68% Cinema Dim", desc: "Balanced director surround view" },
+    { value: 0.88, label: "88% Dark Mask", desc: "High-contrast outdoor glare reduction" },
+    { value: 1.0, label: "100% Hard Crop", desc: "Solid black matte outside frame" },
+  ];
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
   // --- Cube LUT Parser & Evaluator ---
   function createIdentityLut(n = 2) {
@@ -254,11 +295,14 @@
     selectedSensorIdx: 0,
     selectedLensIdx: 2,
     selectedLutIdx: 1,
+    selectedAspectIdx: 0,
     lutIntensity: 1.0,
     bakeLut: true,
+    showLutSliderOverlay: false,
     openGate: false,
-    aspectRatio: 2.39,
-    aspectLabel: "2.39:1 Scope",
+    aspectRatio: ASPECT_PRESETS[0].value,
+    aspectLabel: ASPECT_PRESETS[0].label,
+    aspectShort: ASPECT_PRESETS[0].short,
     gridMode: "thirds",
     surroundContext: true,
     maskOpacity: 0.68,
@@ -266,11 +310,23 @@
     deviceModelName: detectBrowserDeviceName(),
     nativeCameras: [],
     cameras: [],
-    activeCameraId: "simulator",
+    activeCameraIdx: 0,
     useSimulator: true,
     activeStream: null,
     shots: [],
     lutDirty: true,
+    uiScale: 1.0,
+    shotName: "SC01_SH01_HERO",
+    sceneNote: "EXT. LOCATION - DAY",
+    exposure: {
+      tStop: "T2.8",
+      shutter: "180° (1/48s)",
+      iso: 800,
+      wb: 5600,
+    },
+    activePanel: null,
+    lensSeriesFilter: "",
+    lastFraming: null,
   };
 
   function detectBrowserDeviceName() {
@@ -288,18 +344,49 @@
     return navigator.platform || "Cineview Mobile Device";
   }
 
-  function loadCustomLenses() {
+  function applySafeInsets(top, right, bottom, left) {
+    const root = document.documentElement.style;
+    root.setProperty("--native-safe-top", `${Math.max(0, Number(top) || 0)}px`);
+    root.setProperty("--native-safe-right", `${Math.max(0, Number(right) || 0)}px`);
+    root.setProperty("--native-safe-bottom", `${Math.max(0, Number(bottom) || 0)}px`);
+    root.setProperty("--native-safe-left", `${Math.max(0, Number(left) || 0)}px`);
+  }
+
+  window.CineviewApplySafeInsets = applySafeInsets;
+
+  function syncNativeSafeInsets() {
+    if (window.CineviewNative && typeof window.CineviewNative.getSafeInsetsJson === "function") {
+      try {
+        const parsed = JSON.parse(window.CineviewNative.getSafeInsetsJson());
+        if (parsed) {
+          applySafeInsets(parsed.top, parsed.right, parsed.bottom, parsed.left);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function loadPersistedPrefs() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_LENSES);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        for (const l of parsed) {
-          if (l && l.name && l.focal_length_mm) {
-            state.lenses.push({ ...l, custom: true });
+      const rawLenses = localStorage.getItem(STORAGE_KEY_LENSES);
+      if (rawLenses) {
+        const parsed = JSON.parse(rawLenses);
+        if (Array.isArray(parsed)) {
+          for (const l of parsed) {
+            if (l && l.name && l.focal_length_mm) {
+              state.lenses.push({ ...l, custom: true });
+            }
           }
         }
       }
+      const savedScale = parseFloat(localStorage.getItem(STORAGE_KEY_UI_SCALE) || "1.0");
+      if (savedScale >= 0.9 && savedScale <= 1.4) {
+        state.uiScale = savedScale;
+        document.documentElement.style.setProperty("--ui-scale", String(savedScale));
+      }
+      const savedShot = localStorage.getItem(STORAGE_KEY_SHOT_NAME);
+      if (savedShot && savedShot.trim()) state.shotName = savedShot.trim();
+      const savedScene = localStorage.getItem(STORAGE_KEY_SCENE_NOTE);
+      if (savedScene && savedScene.trim()) state.sceneNote = savedScene.trim();
     } catch (_) {}
   }
 
@@ -307,6 +394,15 @@
     try {
       const customs = state.lenses.filter((l) => l.custom);
       localStorage.setItem(STORAGE_KEY_LENSES, JSON.stringify(customs));
+    } catch (_) {}
+  }
+
+  function applyUiScale(val) {
+    const scaleVal = Math.min(1.35, Math.max(0.95, parseFloat(val) || 1.0));
+    state.uiScale = scaleVal;
+    document.documentElement.style.setProperty("--ui-scale", String(scaleVal));
+    try {
+      localStorage.setItem(STORAGE_KEY_UI_SCALE, String(scaleVal));
     } catch (_) {}
   }
 
@@ -322,39 +418,58 @@
 
   // --- DOM Elements ---
   const el = {
-    sensorSelect: document.getElementById("sensorSelect"),
-    lensSelect: document.getElementById("lensSelect"),
-    addLensBtn: document.getElementById("addLensBtn"),
-    aspectSelect: document.getElementById("aspectSelect"),
-    openGateBtn: document.getElementById("openGateBtn"),
-    gridSelect: document.getElementById("gridSelect"),
+    menuSensorBtn: document.getElementById("menuSensorBtn"),
+    topFormatLine: document.getElementById("topFormatLine"),
+    topSensorLine: document.getElementById("topSensorLine"),
+    prevAspectBtn: document.getElementById("prevAspectBtn"),
+    menuExposureBtn: document.getElementById("menuExposureBtn"),
+    topOpticsLine: document.getElementById("topOpticsLine"),
+    topExposureLine: document.getElementById("topExposureLine"),
+    nextAspectBtn: document.getElementById("nextAspectBtn"),
+    menuLensSeriesBtn: document.getElementById("menuLensSeriesBtn"),
+    topSeriesLine: document.getElementById("topSeriesLine"),
+    topLensSubLine: document.getElementById("topLensSubLine"),
+
+    helpTelemetryBtn: document.getElementById("helpTelemetryBtn"),
+    deviceSettingsBtn: document.getElementById("deviceSettingsBtn"),
+    maskMenuBtn: document.getElementById("maskMenuBtn"),
+    gridMenuBtn: document.getElementById("gridMenuBtn"),
+    lutMenuBtn: document.getElementById("lutMenuBtn"),
+    openGateQuickBtn: document.getElementById("openGateQuickBtn"),
+    surroundQuickBtn: document.getElementById("surroundQuickBtn"),
+
+    lutVerticalOverlay: document.getElementById("lutVerticalOverlay"),
+    lutQuickPct: document.getElementById("lutQuickPct"),
+    lutVerticalRange: document.getElementById("lutVerticalRange"),
+    lutQuickTag: document.getElementById("lutQuickTag"),
+
     galleryBtn: document.getElementById("galleryBtn"),
     shotCount: document.getElementById("shotCount"),
-    drawerToggleBtn: document.getElementById("drawerToggleBtn"),
-    inspectorDrawer: document.getElementById("inspectorDrawer"),
-    closeDrawerBtn: document.getElementById("closeDrawerBtn"),
-    cameraSelect: document.getElementById("cameraSelect"),
-    devFocalInput: document.getElementById("devFocalInput"),
-    maskSelect: document.getElementById("maskSelect"),
-    surroundCheck: document.getElementById("surroundCheck"),
-    uiScaleSelect: document.getElementById("uiScaleSelect"),
-    lutSelect: document.getElementById("lutSelect"),
-    cubeFileInput: document.getElementById("cubeFileInput"),
-    bakeLutCheck: document.getElementById("bakeLutCheck"),
-    lutIntensity: document.getElementById("lutIntensity"),
-    lutIntVal: document.getElementById("lutIntVal"),
-    expTStop: document.getElementById("expTStop"),
-    expShutter: document.getElementById("expShutter"),
-    expIso: document.getElementById("expIso"),
-    expWb: document.getElementById("expWb"),
-    shotNameInput: document.getElementById("shotNameInput"),
-    telemetryReadout: document.getElementById("telemetryReadout"),
+    slateEditBtn: document.getElementById("slateEditBtn"),
+    slateTitleDisp: document.getElementById("slateTitleDisp"),
+    slateSubDisp: document.getElementById("slateSubDisp"),
+
+    prevLensBtn: document.getElementById("prevLensBtn"),
+    focalPickerBtn: document.getElementById("focalPickerBtn"),
+    focalHeroNum: document.getElementById("focalHeroNum"),
+    focalHeroUnit: document.getElementById("focalHeroUnit"),
+    nextLensBtn: document.getElementById("nextLensBtn"),
     shutterBtn: document.getElementById("shutterBtn"),
+
+    popdownBackdrop: document.getElementById("popdownBackdrop"),
+    popdownSheet: document.getElementById("popdownSheet"),
+    popdownTitle: document.getElementById("popdownTitle"),
+    popdownBody: document.getElementById("popdownBody"),
+    closePopdownBtn: document.getElementById("closePopdownBtn"),
+
+    cubeFileInput: document.getElementById("cubeFileInput"),
     video: document.getElementById("cameraVideo"),
     glCanvas: document.getElementById("glCanvas"),
     hudCanvas: document.getElementById("hudCanvas"),
     toastBanner: document.getElementById("toastBanner"),
+
     lensModal: document.getElementById("lensModal"),
+    closeLensModalX: document.getElementById("closeLensModalX"),
     custLensSeries: document.getElementById("custLensSeries"),
     custLensName: document.getElementById("custLensName"),
     custLensFocal: document.getElementById("custLensFocal"),
@@ -362,6 +477,7 @@
     custLensSqueeze: document.getElementById("custLensSqueeze"),
     cancelLensModal: document.getElementById("cancelLensModal"),
     saveLensModal: document.getElementById("saveLensModal"),
+
     galleryModal: document.getElementById("galleryModal"),
     closeGalleryModal: document.getElementById("closeGalleryModal"),
     galleryList: document.getElementById("galleryList"),
@@ -372,7 +488,88 @@
     el.toastBanner.textContent = msg;
     el.toastBanner.classList.remove("hidden");
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.toastBanner.classList.add("hidden"), 3200);
+    toastTimer = setTimeout(() => el.toastBanner.classList.add("hidden"), 3000);
+  }
+
+  // --- Formatting Helpers for Universal Bezel ---
+  function getShortResolution(sensor) {
+    const match = (sensor.name || "").match(/(\d+(?:\.\d+)?K)/i);
+    if (match) return match[1].toUpperCase();
+    const resMatch = (sensor.resolution || "").match(/^(\d+)x/);
+    if (resMatch) {
+      const px = parseInt(resMatch[1], 10);
+      if (px >= 12000) return "12K";
+      if (px >= 8000) return "8K";
+      if (px >= 6000) return "6K";
+      if (px >= 4000) return "4K";
+      if (px >= 2000) return "2K";
+    }
+    return sensor.format || "CINE";
+  }
+
+  function getShortSensorName(sensor) {
+    const mfg = sensor.manufacturer || "";
+    let name = (sensor.name || "").replace(/\s+Open Gate.*$/i, "").replace(/\s+\d+(?:\.\d+)?K$/i, "").trim();
+    if (mfg === "Blackmagic Design") return `BMD ${name}`;
+    return mfg ? `${mfg} ${name}` : name;
+  }
+
+  function getActiveSeriesLenses() {
+    const activeLens = state.lenses[state.selectedLensIdx] || state.lenses[0];
+    const series = activeLens ? activeLens.series : "";
+    const matching = [];
+    state.lenses.forEach((l, idx) => {
+      if (l.series === series) matching.push({ lens: l, idx });
+    });
+    return matching.length > 0 ? matching : state.lenses.map((lens, idx) => ({ lens, idx }));
+  }
+
+  function updateBezelUI(res) {
+    const sensor = state.sensors[state.selectedSensorIdx] || state.sensors[0];
+    const lens = state.lenses[state.selectedLensIdx] || state.lenses[0];
+    const gateTag = state.openGate ? "OG" : (sensor.format || "Gate").replace(/Open Gate/i, "OG");
+
+    el.topFormatLine.textContent = `${getShortResolution(sensor)} / ${gateTag} / ${state.aspectShort}`;
+    el.topSensorLine.textContent = getShortSensorName(sensor);
+
+    if (res) {
+      state.lastFraming = res;
+      const vwTag = res.isVirtualWide ? " • V-WIDE" : "";
+      el.topOpticsLine.textContent = `HFOV ${res.hfovDeg.toFixed(1)}° • 35eq ${Math.round(res.equiv35mm)}mm${vwTag}`;
+    }
+
+    const shutterShort = String(state.exposure.shutter || "180°").split(" ")[0];
+    el.topExposureLine.innerHTML =
+      `<strong>${escapeHtml(state.exposure.tStop)}</strong> ${escapeHtml(shutterShort)} ` +
+      `<strong>${escapeHtml(state.exposure.iso)}</strong>ISO <strong>${escapeHtml(state.exposure.wb)}</strong>K`;
+
+    el.topSeriesLine.textContent = lens.series || lens.name;
+    const sqText = lens.squeeze && lens.squeeze > 1.01 ? `${lens.squeeze}x Anamorphic` : "Spherical";
+    el.topLensSubLine.textContent = `${lens.max_t_stop} • ${sqText}`;
+
+    const focalDisp = Number.isInteger(lens.focal_length_mm)
+      ? String(lens.focal_length_mm)
+      : lens.focal_length_mm.toFixed(1);
+    el.focalHeroNum.textContent = focalDisp;
+    el.focalHeroUnit.textContent = lens.squeeze > 1.01 ? `mm ${lens.squeeze}x` : "mm";
+
+    el.slateTitleDisp.textContent = state.shotName || "UNTITLED_SHOT";
+    el.slateSubDisp.textContent = state.sceneNote || "NO SCENE NOTE";
+
+    // Rail active states
+    el.gridMenuBtn.classList.toggle("active-cyan", state.gridMode !== "none");
+    el.lutMenuBtn.classList.toggle("active-amber", state.selectedLutIdx > 0 || state.showLutSliderOverlay);
+    el.openGateQuickBtn.classList.toggle("active-cyan", state.openGate);
+    el.surroundQuickBtn.classList.toggle("active-amber", state.surroundContext);
+    el.maskMenuBtn.classList.toggle("active-amber", state.maskOpacity > 0.01);
+
+    // Vertical LUT Overlay sync
+    const pct = Math.round(state.lutIntensity * 100);
+    el.lutQuickPct.textContent = `${pct}%`;
+    el.lutVerticalRange.value = String(pct);
+    const activeLut = state.luts[state.selectedLutIdx];
+    el.lutQuickTag.textContent = state.selectedLutIdx > 0 && activeLut ? activeLut.name.slice(0, 6).toUpperCase() : "BYPASS";
+    el.lutVerticalOverlay.classList.toggle("hidden", !state.showLutSliderOverlay);
   }
 
   // --- Simulator Offscreen Canvas ---
@@ -483,7 +680,7 @@
           uv = c * uScale + vec2(0.5);
         }
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-          FragColor = vec4(0.03, 0.035, 0.045, 1.0);
+          FragColor = vec4(0.02, 0.025, 0.035, 1.0);
           return;
         }
         vec3 col = texture(uVideo, uv).rgb;
@@ -605,7 +802,7 @@
 
     if (gl && glProg) {
       gl.viewport(0, 0, cw, ch);
-      gl.clearColor(0.03, 0.035, 0.045, 1.0);
+      gl.clearColor(0.02, 0.025, 0.035, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
       gl.activeTexture(gl.TEXTURE0);
@@ -654,6 +851,7 @@
     }
 
     drawHud(cw, ch, camAr, cfg, res, dpr);
+    updateBezelUI(res);
     requestAnimationFrame(renderLoop);
   }
 
@@ -698,9 +896,9 @@
     ctx.lineWidth = 2 * dpr;
     ctx.strokeRect(fx, fy, fw, fh);
 
-    const tick = Math.min(30 * dpr, Math.min(fw, fh) * 0.12);
+    const tick = Math.min(28 * dpr, Math.min(fw, fh) * 0.12);
     ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 3.5 * dpr;
+    ctx.lineWidth = 3 * dpr;
     ctx.beginPath();
     ctx.moveTo(fx, fy + tick); ctx.lineTo(fx, fy); ctx.lineTo(fx + tick, fy);
     ctx.moveTo(fx + fw - tick, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + tick);
@@ -715,14 +913,14 @@
       const gy = fy + (fh - gh) * 0.5;
       ctx.save();
       ctx.setLineDash([8 * dpr, 6 * dpr]);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.88)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
       ctx.lineWidth = 2 * dpr;
       ctx.strokeRect(gx, gy, gw, gh);
       ctx.restore();
     }
 
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.36)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
     ctx.lineWidth = 1.2 * dpr;
     if (cfg.gridMode === "thirds") {
       ctx.beginPath();
@@ -759,21 +957,19 @@
     }
     ctx.restore();
 
-    // Top-left outdoor-legible cinema badge
-    const badgeLabel = `${cfg.lens.focal_length_mm}mm ${cfg.lens.max_t_stop} • ${cfg.openGate ? "OPEN GATE" : cfg.aspectLabel}${res.isVirtualWide ? " • VIRTUAL WIDE" : ""}`;
-    ctx.save();
-    ctx.font = `bold ${Math.round(13 * dpr)}px sans-serif`;
-    const tw = ctx.measureText(badgeLabel).width;
-    ctx.fillStyle = "rgba(9, 11, 15, 0.78)";
-    ctx.fillRect(14 * dpr, 12 * dpr, tw + 22 * dpr, 28 * dpr);
-    ctx.fillStyle = "#f59e0b";
-    ctx.fillText(badgeLabel, 25 * dpr, 31 * dpr);
-    ctx.restore();
-
-    const modeTag = res.isVirtualWide ? " • VIRTUAL WIDE" : "";
-    el.telemetryReadout.textContent =
-      `HFOV ${res.hfovDeg.toFixed(1)}° • VFOV ${res.vfovDeg.toFixed(1)}° • ` +
-      `${Math.round(res.equiv35mm)}mm (35eq) • ${res.activeW.toFixed(1)}×${res.activeH.toFixed(1)}mm${modeTag}`;
+    if (res.isVirtualWide) {
+      const vwLabel = "VIRTUAL WIDE";
+      ctx.save();
+      ctx.font = `bold ${Math.round(11 * dpr)}px sans-serif`;
+      const tw = ctx.measureText(vwLabel).width;
+      const bx = fx + 10 * dpr;
+      const by = fy + 10 * dpr;
+      ctx.fillStyle = "rgba(9, 11, 15, 0.78)";
+      ctx.fillRect(bx, by, tw + 16 * dpr, 22 * dpr);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(vwLabel, bx + 8 * dpr, by + 15 * dpr);
+      ctx.restore();
+    }
   }
 
   function captureReferenceStill() {
@@ -844,14 +1040,15 @@
     ctx.fillStyle = "#f59e0b";
     ctx.fillRect(0, outH, outW, 3);
 
-    const shotName = (el.shotNameInput.value || "UNTITLED_SHOT").trim();
+    const shotName = (state.shotName || "UNTITLED_SHOT").trim();
+    const sceneNote = (state.sceneNote || "").trim();
     const nowStr = new Date().toISOString().replace("T", " ").slice(0, 19);
     const lutDisp = applyLut
       ? `${activeLutEntry.name} (${Math.round(state.lutIntensity * 100)}%)`
       : "Rec.709 (LUT Bypassed)";
     const gateDisp = cfg.openGate ? `OPEN GATE (${cfg.aspectLabel} Guide)` : cfg.aspectLabel;
     const activeCamLabel =
-      el.cameraSelect.options[el.cameraSelect.selectedIndex]?.text || "Built-in Camera";
+      (state.cameras[state.activeCameraIdx] && state.cameras[state.activeCameraIdx].label) || "Built-in Camera";
 
     const padX = 28;
     const colW = (outW - padX * 2) / 3;
@@ -874,7 +1071,7 @@
       }
     };
 
-    drawField(padX, yTop, "SHOT NAME", "#f59e0b", shotName, null, true);
+    drawField(padX, yTop, "SHOT NAME", "#f59e0b", shotName, sceneNote || null, true);
     drawField(padX, yMid + 8, "LUT & TIMESTAMP", "#94a3b8", lutDisp, nowStr, false);
 
     const lensDetail = `${cfg.lens.focal_length_mm}mm ${cfg.lens.max_t_stop} • ${cfg.lens.squeeze}x (35eq ${Math.round(res.equiv35mm)}mm, HFOV ${res.hfovDeg.toFixed(1)}°)`;
@@ -882,7 +1079,7 @@
     drawField(padX + colW, yTop, "LENS PROFILE", "#38bdf8", cfg.lens.name, lensDetail, false);
     drawField(padX + colW, yMid + 8, "CAMERA SENSOR & GATE", "#38bdf8", `${cfg.sensor.manufacturer} ${cfg.sensor.name}`, sensorDetail, false);
 
-    const expStr = `${el.expTStop.value} • ${el.expShutter.value} • ISO ${el.expIso.value} • ${el.expWb.value}K`;
+    const expStr = `${state.exposure.tStop} • ${state.exposure.shutter} • ISO ${state.exposure.iso} • ${state.exposure.wb}K`;
     drawField(padX + colW * 2, yTop, "EXPOSURE", "#34d399", expStr, null, false);
     drawField(padX + colW * 2, yMid + 8, "DEVICE TAKEN ON", "#94a3b8", state.deviceModelName, activeCamLabel, false);
 
@@ -890,7 +1087,7 @@
     const safeSlug = shotName.replace(/[^a-zA-Z0-9_-]+/g, "_") || "SHOT";
     const filename = `Cineview_${safeSlug}_${Date.now()}.png`;
 
-    state.shots.unshift({ filename, shotName, dataUrl, timestamp: nowStr });
+    state.shots.unshift({ filename, shotName, sceneNote, dataUrl, timestamp: nowStr });
     el.shotCount.textContent = String(state.shots.length);
 
     if (window.CineviewNative && typeof window.CineviewNative.savePhoto === "function") {
@@ -923,6 +1120,7 @@
     showToast(`Captured Reference Still: ${filename}`);
   }
 
+  // --- Camera Initialization ---
   async function initCameras() {
     state.nativeCameras = [];
     if (window.CineviewNative && typeof window.CineviewNative.getCameraListJson === "function") {
@@ -964,20 +1162,12 @@
       isSim: true,
     });
     state.cameras = list;
-
-    el.cameraSelect.innerHTML = "";
-    list.forEach((c, idx) => {
-      const opt = document.createElement("option");
-      opt.value = String(idx);
-      opt.textContent = c.label;
-      el.cameraSelect.appendChild(opt);
-    });
-
     await selectCameraByIndex(0);
   }
 
   async function selectCameraByIndex(idx) {
-    const cam = state.cameras[idx] || state.cameras[state.cameras.length - 1];
+    state.activeCameraIdx = Math.max(0, Math.min(idx, state.cameras.length - 1));
+    const cam = state.cameras[state.activeCameraIdx] || state.cameras[state.cameras.length - 1];
     if (state.activeStream) {
       state.activeStream.getTracks().forEach((t) => t.stop());
       state.activeStream = null;
@@ -1004,14 +1194,13 @@
 
       if (cam.equiv35mm) {
         state.deviceFocal35mm = cam.equiv35mm;
-        el.devFocalInput.value = String(Math.round(cam.equiv35mm * 10) / 10);
       }
 
       const track = stream.getVideoTracks()[0];
       if (track && typeof track.getSettings === "function") {
         const s = track.getSettings();
-        if (s.iso) el.expIso.value = String(Math.round(s.iso));
-        if (s.colorTemperature) el.expWb.value = String(Math.round(s.colorTemperature));
+        if (s.iso) state.exposure.iso = Math.round(s.iso);
+        if (s.colorTemperature) state.exposure.wb = Math.round(s.colorTemperature);
       }
     } catch (e) {
       console.warn("Camera fallback to simulator:", e);
@@ -1019,41 +1208,549 @@
     }
   }
 
-  function populateDropdowns() {
-    el.sensorSelect.innerHTML = "";
-    state.sensors.forEach((s, i) => {
-      const opt = document.createElement("option");
-      opt.value = String(i);
-      opt.textContent = `${s.manufacturer} ${s.name}`;
-      el.sensorSelect.appendChild(opt);
-    });
-    el.sensorSelect.value = String(state.selectedSensorIdx);
-
-    refreshLensSelect();
-    refreshLutSelect();
+  // --- Universal Touch-Friendly Pop-Down Menus ---
+  function setTriggerExpanded(activeId) {
+    el.menuSensorBtn.setAttribute("aria-expanded", String(activeId === "sensor-format"));
+    el.menuExposureBtn.setAttribute("aria-expanded", String(activeId === "exposure"));
+    el.menuLensSeriesBtn.setAttribute("aria-expanded", String(activeId === "lens-series"));
+    el.slateEditBtn.setAttribute("aria-expanded", String(activeId === "slate"));
+    el.focalPickerBtn.setAttribute("aria-expanded", String(activeId === "focal"));
   }
 
-  function refreshLensSelect() {
-    el.lensSelect.innerHTML = "";
-    state.lenses.forEach((l, i) => {
-      const opt = document.createElement("option");
-      opt.value = String(i);
-      const sq = l.squeeze && l.squeeze > 1.01 ? ` ${l.squeeze}x` : "";
-      opt.textContent = `${l.focal_length_mm}mm — ${l.name} (${l.max_t_stop}${sq})`;
-      el.lensSelect.appendChild(opt);
-    });
-    el.lensSelect.value = String(Math.min(state.selectedLensIdx, state.lenses.length - 1));
+  function closePanel() {
+    state.activePanel = null;
+    setTriggerExpanded(null);
+    el.popdownBackdrop.classList.add("hidden");
+    el.popdownBody.innerHTML = "";
   }
 
-  function refreshLutSelect() {
-    el.lutSelect.innerHTML = "";
-    state.luts.forEach((l, i) => {
-      const opt = document.createElement("option");
-      opt.value = String(i);
-      opt.textContent = l.name;
-      el.lutSelect.appendChild(opt);
-    });
-    el.lutSelect.value = String(state.selectedLutIdx);
+  function openPanel(panelId) {
+    if (state.activePanel === panelId) {
+      closePanel();
+      return;
+    }
+    state.activePanel = panelId;
+    setTriggerExpanded(panelId);
+    renderActivePanel();
+    el.popdownBackdrop.classList.remove("hidden");
+  }
+
+  function renderActivePanel() {
+    const id = state.activePanel;
+    if (!id) return;
+    el.popdownBody.innerHTML = "";
+
+    if (id === "sensor-format") {
+      el.popdownTitle.textContent = "CAMERA SENSOR, GATE & ASPECT RATIO";
+
+      const ogBtn = document.createElement("button");
+      ogBtn.type = "button";
+      ogBtn.className = `menu-card-btn${state.openGate ? " selected-cyan" : ""}`;
+      ogBtn.innerHTML = `
+        <span class="menu-card-main">
+          <span class="menu-card-title">Open Gate Mode</span>
+          <span class="menu-card-sub">View full sensor height with inscribed aspect guide</span>
+        </span>
+        <span class="menu-card-badge">${state.openGate ? "ACTIVE" : "OFF"}</span>`;
+      ogBtn.addEventListener("click", () => {
+        state.openGate = !state.openGate;
+        renderActivePanel();
+      });
+      el.popdownBody.appendChild(ogBtn);
+
+      const arLbl = document.createElement("p");
+      arLbl.className = "menu-section-label";
+      arLbl.textContent = "Target Framing Aspect Ratio";
+      el.popdownBody.appendChild(arLbl);
+
+      const arGrid = document.createElement("div");
+      arGrid.className = "menu-grid-2";
+      ASPECT_PRESETS.forEach((a, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.selectedAspectIdx ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(a.short)}</span>
+            <span class="menu-card-sub">${escapeHtml(a.label.replace(a.short, "").trim() || a.label)}</span>
+          </span>`;
+        b.addEventListener("click", () => {
+          state.selectedAspectIdx = idx;
+          state.aspectRatio = a.value;
+          state.aspectLabel = a.label;
+          state.aspectShort = a.short;
+          renderActivePanel();
+        });
+        arGrid.appendChild(b);
+      });
+      el.popdownBody.appendChild(arGrid);
+
+      const sLbl = document.createElement("p");
+      sLbl.className = "menu-section-label";
+      sLbl.textContent = "Cinema Camera Sensor";
+      el.popdownBody.appendChild(sLbl);
+
+      const sList = document.createElement("div");
+      sList.className = "menu-list";
+      state.sensors.forEach((s, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.selectedSensorIdx ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(s.manufacturer)} ${escapeHtml(s.name)}</span>
+            <span class="menu-card-sub">${s.width_mm} × ${s.height_mm} mm &bull; ${escapeHtml(s.resolution || "")} &bull; Base ISO ${s.base_iso}</span>
+          </span>
+          <span class="menu-card-badge">${escapeHtml(s.format || "")}</span>`;
+        b.addEventListener("click", () => {
+          state.selectedSensorIdx = idx;
+          closePanel();
+        });
+        sList.appendChild(b);
+      });
+      el.popdownBody.appendChild(sList);
+      return;
+    }
+
+    if (id === "lens-series") {
+      el.popdownTitle.textContent = "LENS SERIES, PROFILES & CUSTOM LENS";
+      const activeLens = state.lenses[state.selectedLensIdx] || state.lenses[0];
+      if (!state.lensSeriesFilter && activeLens) {
+        state.lensSeriesFilter = activeLens.series || "All";
+      }
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "btn-chip accent";
+      addBtn.textContent = "+ Add Custom Film Lens";
+      addBtn.addEventListener("click", () => {
+        closePanel();
+        el.lensModal.classList.remove("hidden");
+      });
+      el.popdownBody.appendChild(addBtn);
+
+      const seriesSet = ["All", ...new Set(state.lenses.map((l) => l.series || "Custom"))];
+      const tabs = document.createElement("div");
+      tabs.className = "pill-tabs";
+      seriesSet.forEach((ser) => {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = `pill-tab${state.lensSeriesFilter === ser ? " selected" : ""}`;
+        tab.textContent = ser;
+        tab.addEventListener("click", () => {
+          state.lensSeriesFilter = ser;
+          renderActivePanel();
+        });
+        tabs.appendChild(tab);
+      });
+      el.popdownBody.appendChild(tabs);
+
+      const list = document.createElement("div");
+      list.className = "menu-list";
+      state.lenses.forEach((l, idx) => {
+        if (state.lensSeriesFilter !== "All" && (l.series || "Custom") !== state.lensSeriesFilter) return;
+        const sq = l.squeeze > 1.01 ? `${l.squeeze}x Anamorphic` : "Spherical";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.selectedLensIdx ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(l.name)}${l.custom ? " *" : ""}</span>
+            <span class="menu-card-sub">${escapeHtml(l.series)} &bull; ${escapeHtml(l.max_t_stop)} &bull; ${sq}</span>
+          </span>
+          <span class="menu-card-badge">${l.focal_length_mm}mm</span>`;
+        b.addEventListener("click", () => {
+          state.selectedLensIdx = idx;
+          closePanel();
+        });
+        list.appendChild(b);
+      });
+      el.popdownBody.appendChild(list);
+      return;
+    }
+
+    if (id === "focal") {
+      const activeLens = state.lenses[state.selectedLensIdx] || state.lenses[0];
+      el.popdownTitle.textContent = `FOCAL LENGTH — ${activeLens.series || "LENSES"}`;
+
+      const seriesLenses = getActiveSeriesLenses();
+      const grid = document.createElement("div");
+      grid.className = "menu-grid-3";
+      seriesLenses.forEach(({ lens, idx }) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.selectedLensIdx ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${lens.focal_length_mm}mm</span>
+            <span class="menu-card-sub">${escapeHtml(lens.max_t_stop)}${lens.squeeze > 1.01 ? ` • ${lens.squeeze}x` : ""}</span>
+          </span>`;
+        b.addEventListener("click", () => {
+          state.selectedLensIdx = idx;
+          closePanel();
+        });
+        grid.appendChild(b);
+      });
+      el.popdownBody.appendChild(grid);
+
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "btn-chip accent";
+      allBtn.textContent = "Browse All Lens Series / + Custom Lens";
+      allBtn.addEventListener("click", () => {
+        state.lensSeriesFilter = "All";
+        state.activePanel = null;
+        openPanel("lens-series");
+      });
+      el.popdownBody.appendChild(allBtn);
+      return;
+    }
+
+    if (id === "exposure") {
+      el.popdownTitle.textContent = "EXPOSURE METADATA SLATE";
+      el.popdownBody.innerHTML = `
+        <div class="row-2">
+          <label class="field-label">T-Stop
+            <input id="popExpTStop" class="field-input" type="text" value="${escapeHtml(state.exposure.tStop)}" />
+          </label>
+          <label class="field-label">Shutter Angle / Speed
+            <input id="popExpShutter" class="field-input" type="text" value="${escapeHtml(state.exposure.shutter)}" />
+          </label>
+        </div>
+        <div class="row-2">
+          <label class="field-label">ISO / EI
+            <input id="popExpIso" class="field-input" type="number" step="50" value="${escapeHtml(state.exposure.iso)}" />
+          </label>
+          <label class="field-label">White Balance (K)
+            <input id="popExpWb" class="field-input" type="number" step="100" value="${escapeHtml(state.exposure.wb)}" />
+          </label>
+        </div>
+        <p class="menu-section-label">Quick Presets</p>
+        <div class="pill-tabs" id="quickExpTabs"></div>
+        <p class="menu-section-label">Active Optical Telemetry</p>
+        <div class="telemetry-stat-grid" id="popExpTelemetry"></div>`;
+
+      const tIn = document.getElementById("popExpTStop");
+      const shIn = document.getElementById("popExpShutter");
+      const isoIn = document.getElementById("popExpIso");
+      const wbIn = document.getElementById("popExpWb");
+
+      tIn.addEventListener("input", () => { state.exposure.tStop = tIn.value || "T2.8"; });
+      shIn.addEventListener("input", () => { state.exposure.shutter = shIn.value || "180°"; });
+      isoIn.addEventListener("input", () => { state.exposure.iso = parseInt(isoIn.value, 10) || 800; });
+      wbIn.addEventListener("input", () => { state.exposure.wb = parseInt(wbIn.value, 10) || 5600; });
+
+      const tabs = document.getElementById("quickExpTabs");
+      const presets = [
+        { label: "T1.4", apply: () => { state.exposure.tStop = "T1.4"; tIn.value = "T1.4"; } },
+        { label: "T2.0", apply: () => { state.exposure.tStop = "T2.0"; tIn.value = "T2.0"; } },
+        { label: "T2.8", apply: () => { state.exposure.tStop = "T2.8"; tIn.value = "T2.8"; } },
+        { label: "T4.0", apply: () => { state.exposure.tStop = "T4.0"; tIn.value = "T4.0"; } },
+        { label: "ISO 800", apply: () => { state.exposure.iso = 800; isoIn.value = "800"; } },
+        { label: "ISO 3200", apply: () => { state.exposure.iso = 3200; isoIn.value = "3200"; } },
+        { label: "3200K", apply: () => { state.exposure.wb = 3200; wbIn.value = "3200"; } },
+        { label: "5600K", apply: () => { state.exposure.wb = 5600; wbIn.value = "5600"; } },
+      ];
+      presets.forEach((p) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pill-tab";
+        b.textContent = p.label;
+        b.addEventListener("click", p.apply);
+        tabs.appendChild(b);
+      });
+
+      const r = state.lastFraming;
+      if (r) {
+        document.getElementById("popExpTelemetry").innerHTML = `
+          <div class="telemetry-stat"><span>Horizontal FOV</span><strong>${r.hfovDeg.toFixed(1)}°</strong></div>
+          <div class="telemetry-stat"><span>Vertical FOV</span><strong>${r.vfovDeg.toFixed(1)}°</strong></div>
+          <div class="telemetry-stat"><span>35mm Equivalent</span><strong>${Math.round(r.equiv35mm)} mm</strong></div>
+          <div class="telemetry-stat"><span>Active Gate</span><strong>${r.activeW.toFixed(1)} × ${r.activeH.toFixed(1)} mm</strong></div>`;
+      }
+      return;
+    }
+
+    if (id === "mask") {
+      el.popdownTitle.textContent = "SURROUND VIEW & MASK OPACITY";
+      const surBtn = document.createElement("button");
+      surBtn.type = "button";
+      surBtn.className = `menu-card-btn${state.surroundContext ? " selected" : ""}`;
+      surBtn.innerHTML = `
+        <span class="menu-card-main">
+          <span class="menu-card-title">Director's Surround Context View</span>
+          <span class="menu-card-sub">Preview area outside active frame lines</span>
+        </span>
+        <span class="menu-card-badge">${state.surroundContext ? "ON" : "OFF"}</span>`;
+      surBtn.addEventListener("click", () => {
+        state.surroundContext = !state.surroundContext;
+        renderActivePanel();
+      });
+      el.popdownBody.appendChild(surBtn);
+
+      const mList = document.createElement("div");
+      mList.className = "menu-list";
+      MASK_PRESETS.forEach((m) => {
+        const active = Math.abs(state.maskOpacity - m.value) < 0.05;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${active ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(m.label)}</span>
+            <span class="menu-card-sub">${escapeHtml(m.desc)}</span>
+          </span>`;
+        b.addEventListener("click", () => {
+          state.maskOpacity = m.value;
+          closePanel();
+        });
+        mList.appendChild(b);
+      });
+      el.popdownBody.appendChild(mList);
+      return;
+    }
+
+    if (id === "grid") {
+      el.popdownTitle.textContent = "COMPOSITION GRIDLINES";
+      const gList = document.createElement("div");
+      gList.className = "menu-list";
+      GRID_PRESETS.forEach((g) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${state.gridMode === g.id ? " selected-cyan" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(g.label)}</span>
+            <span class="menu-card-sub">${escapeHtml(g.desc)}</span>
+          </span>`;
+        b.addEventListener("click", () => {
+          state.gridMode = g.id;
+          closePanel();
+        });
+        gList.appendChild(b);
+      });
+      el.popdownBody.appendChild(gList);
+      return;
+    }
+
+    if (id === "lut") {
+      el.popdownTitle.textContent = "DISPLAY .CUBE 3D LUT";
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "row-2";
+
+      const importBtn = document.createElement("button");
+      importBtn.type = "button";
+      importBtn.className = "btn-chip accent";
+      importBtn.textContent = "Import .cube File";
+      importBtn.addEventListener("click", () => el.cubeFileInput.click());
+
+      const vSliderToggle = document.createElement("button");
+      vSliderToggle.type = "button";
+      vSliderToggle.className = `btn-chip${state.showLutSliderOverlay ? " active" : ""}`;
+      vSliderToggle.textContent = state.showLutSliderOverlay ? "Hide HUD Slider" : "HUD Side Slider";
+      vSliderToggle.addEventListener("click", () => {
+        state.showLutSliderOverlay = !state.showLutSliderOverlay;
+        renderActivePanel();
+      });
+
+      actionsRow.appendChild(importBtn);
+      actionsRow.appendChild(vSliderToggle);
+      el.popdownBody.appendChild(actionsRow);
+
+      const bakeRow = document.createElement("label");
+      bakeRow.className = "check-row";
+      bakeRow.innerHTML = `<span>Bake LUT into Captured Reference Stills</span><input id="popBakeCheck" type="checkbox" ${state.bakeLut ? "checked" : ""} />`;
+      bakeRow.querySelector("#popBakeCheck").addEventListener("change", (ev) => {
+        state.bakeLut = ev.target.checked;
+      });
+      el.popdownBody.appendChild(bakeRow);
+
+      const sliderWrap = document.createElement("label");
+      sliderWrap.className = "slider-row";
+      const pctNow = Math.round(state.lutIntensity * 100);
+      sliderWrap.innerHTML = `<span>LUT Intensity: <strong id="popLutPct">${pctNow}%</strong></span><input id="popLutRange" type="range" min="0" max="100" value="${pctNow}" />`;
+      const rangeEl = sliderWrap.querySelector("#popLutRange");
+      const pctEl = sliderWrap.querySelector("#popLutPct");
+      rangeEl.addEventListener("input", () => {
+        const pct = parseInt(rangeEl.value, 10) || 0;
+        state.lutIntensity = pct / 100;
+        pctEl.textContent = `${pct}%`;
+      });
+      el.popdownBody.appendChild(sliderWrap);
+
+      const lutList = document.createElement("div");
+      lutList.className = "menu-list";
+      state.luts.forEach((l, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.selectedLutIdx ? " selected" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(l.name)}</span>
+            <span class="menu-card-sub">${l.lut.size}³ 3D LUT</span>
+          </span>`;
+        b.addEventListener("click", () => {
+          state.selectedLutIdx = idx;
+          state.lutDirty = true;
+          closePanel();
+        });
+        lutList.appendChild(b);
+      });
+      el.popdownBody.appendChild(lutList);
+      return;
+    }
+
+    if (id === "device-camera") {
+      el.popdownTitle.textContent = "DEVICE CAMERA & CALIBRATION";
+
+      const camLbl = document.createElement("p");
+      camLbl.className = "menu-section-label";
+      camLbl.textContent = "Physical / Simulator Camera Source";
+      el.popdownBody.appendChild(camLbl);
+
+      const camList = document.createElement("div");
+      camList.className = "menu-list";
+      state.cameras.forEach((c, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `menu-card-btn${idx === state.activeCameraIdx ? " selected-cyan" : ""}`;
+        b.innerHTML = `
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(c.label)}</span>
+            <span class="menu-card-sub">Estimated 35eq: ${Math.round(c.equiv35mm)}mm</span>
+          </span>`;
+        b.addEventListener("click", async () => {
+          await selectCameraByIndex(idx);
+          renderActivePanel();
+        });
+        camList.appendChild(b);
+      });
+      el.popdownBody.appendChild(camList);
+
+      const calLabel = document.createElement("label");
+      calLabel.className = "field-label";
+      calLabel.innerHTML = `Device Lens Base 35eq (mm)
+        <input id="popDevFocal" class="field-input" type="number" min="10" max="120" step="0.5" value="${escapeHtml(state.deviceFocal35mm)}" />`;
+      const devInput = calLabel.querySelector("#popDevFocal");
+      devInput.addEventListener("input", () => {
+        const v = parseFloat(devInput.value);
+        if (v >= 8 && v <= 200) state.deviceFocal35mm = v;
+      });
+      el.popdownBody.appendChild(calLabel);
+
+      const nudgeRow = document.createElement("div");
+      nudgeRow.className = "nudge-row";
+      [-1, -0.5, 0.5, 1].forEach((delta) => {
+        const nb = document.createElement("button");
+        nb.type = "button";
+        nb.className = "btn-chip";
+        nb.textContent = delta > 0 ? `+${delta}mm` : `${delta}mm`;
+        nb.addEventListener("click", () => {
+          state.deviceFocal35mm = Math.min(120, Math.max(10, Math.round((state.deviceFocal35mm + delta) * 10) / 10));
+          devInput.value = String(state.deviceFocal35mm);
+        });
+        nudgeRow.appendChild(nb);
+      });
+      el.popdownBody.appendChild(nudgeRow);
+
+      const scaleLbl = document.createElement("p");
+      scaleLbl.className = "menu-section-label";
+      scaleLbl.textContent = "Interface Touch Scale";
+      el.popdownBody.appendChild(scaleLbl);
+
+      const scaleGrid = document.createElement("div");
+      scaleGrid.className = "menu-grid-3";
+      [
+        { val: 1.0, label: "100%", sub: "Standard" },
+        { val: 1.12, label: "112%", sub: "Large" },
+        { val: 1.25, label: "125%", sub: "On Set" },
+      ].forEach((opt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        const active = Math.abs(state.uiScale - opt.val) < 0.03;
+        b.className = `menu-card-btn${active ? " selected" : ""}`;
+        b.innerHTML = `<span class="menu-card-main"><span class="menu-card-title">${opt.label}</span><span class="menu-card-sub">${opt.sub}</span></span>`;
+        b.addEventListener("click", () => {
+          applyUiScale(opt.val);
+          renderActivePanel();
+        });
+        scaleGrid.appendChild(b);
+      });
+      el.popdownBody.appendChild(scaleGrid);
+      return;
+    }
+
+    if (id === "telemetry-help") {
+      el.popdownTitle.textContent = "OPTICAL TELEMETRY & BEZEL GUIDE";
+      const sensor = state.sensors[state.selectedSensorIdx] || state.sensors[0];
+      const lens = state.lenses[state.selectedLensIdx] || state.lenses[0];
+      const r = state.lastFraming || computeFraming(currentConfig(), 16 / 9);
+      el.popdownBody.innerHTML = `
+        <div class="telemetry-stat-grid">
+          <div class="telemetry-stat"><span>Physical Sensor</span><strong>${sensor.width_mm} × ${sensor.height_mm} mm</strong></div>
+          <div class="telemetry-stat"><span>Desqueezed Gate</span><strong>${r.effW.toFixed(1)} × ${r.effH.toFixed(1)} mm</strong></div>
+          <div class="telemetry-stat"><span>Active Frame</span><strong>${r.activeW.toFixed(1)} × ${r.activeH.toFixed(1)} mm</strong></div>
+          <div class="telemetry-stat"><span>35mm Equivalent</span><strong>${Math.round(r.equiv35mm)} mm</strong></div>
+          <div class="telemetry-stat"><span>Horizontal / Vertical FOV</span><strong>${r.hfovDeg.toFixed(1)}° / ${r.vfovDeg.toFixed(1)}°</strong></div>
+          <div class="telemetry-stat"><span>Crop Ratio / Mode</span><strong>${r.cropK.toFixed(2)}× ${r.isVirtualWide ? "(Virtual Wide)" : "(Crop/Match)"}</strong></div>
+        </div>
+        <div class="menu-card-btn" style="cursor:default">
+          <span class="menu-card-main">
+            <span class="menu-card-title">Cinema Bezel Controls</span>
+            <span class="menu-card-sub">Top Bar: Sensor/Aspect, Exposure, Lens Series &bull; Bottom: Gallery/Slate, Focal Length, Shutter &bull; Shortcuts: Space = Capture, Esc = Close Menu</span>
+          </span>
+        </div>
+        <div class="menu-card-btn" style="cursor:default">
+          <span class="menu-card-main">
+            <span class="menu-card-title">${escapeHtml(lens.name)}</span>
+            <span class="menu-card-sub">Device: ${escapeHtml(state.deviceModelName)}</span>
+          </span>
+        </div>`;
+      return;
+    }
+
+    if (id === "slate") {
+      el.popdownTitle.textContent = "SHOT SLATE & SCENE NOTE";
+      el.popdownBody.innerHTML = `
+        <label class="field-label">Shot Name
+          <input id="popShotName" class="field-input" type="text" value="${escapeHtml(state.shotName)}" placeholder="e.g. SC01_SH01_HERO" />
+        </label>
+        <label class="field-label">Scene / Location Note
+          <input id="popSceneNote" class="field-input" type="text" value="${escapeHtml(state.sceneNote)}" placeholder="e.g. EXT. HARBOR - SUNSET" />
+        </label>
+        <p class="menu-section-label">Quick Scene Tags</p>
+        <div class="pill-tabs" id="slateQuickTags"></div>
+        <button id="popSlateDone" class="btn-chip accent" type="button">Done</button>`;
+
+      const sIn = document.getElementById("popShotName");
+      const nIn = document.getElementById("popSceneNote");
+      const syncSlate = () => {
+        state.shotName = sIn.value;
+        state.sceneNote = nIn.value;
+        try {
+          localStorage.setItem(STORAGE_KEY_SHOT_NAME, state.shotName);
+          localStorage.setItem(STORAGE_KEY_SCENE_NOTE, state.sceneNote);
+        } catch (_) {}
+      };
+      sIn.addEventListener("input", syncSlate);
+      nIn.addEventListener("input", syncSlate);
+
+      const tagsWrap = document.getElementById("slateQuickTags");
+      ["INT.", "EXT.", "DAY", "NIGHT", "SUNSET", "HERO", "WIDE", "CLOSE-UP"].forEach((tag) => {
+        const tb = document.createElement("button");
+        tb.type = "button";
+        tb.className = "pill-tab";
+        tb.textContent = tag;
+        tb.addEventListener("click", () => {
+          const cur = nIn.value.trim();
+          nIn.value = cur ? `${cur} ${tag}` : tag;
+          syncSlate();
+        });
+        tagsWrap.appendChild(tb);
+      });
+
+      document.getElementById("popSlateDone").addEventListener("click", closePanel);
+    }
   }
 
   function renderGallery() {
@@ -1071,72 +1768,82 @@
 
       const bar = document.createElement("div");
       bar.className = "gallery-item-bar";
-      bar.innerHTML = `<strong>${s.shotName}</strong><span>${s.timestamp}</span>`;
+
+      const metaDiv = document.createElement("div");
+      metaDiv.innerHTML = `<strong>${escapeHtml(s.shotName)}</strong><br><span style="color:#94a3b8;font-size:0.8rem">${escapeHtml(s.sceneNote || s.timestamp)}</span>`;
 
       const dl = document.createElement("a");
       dl.href = s.dataUrl;
       dl.download = s.filename;
       dl.className = "btn-chip accent";
       dl.textContent = "Download PNG";
-      bar.appendChild(dl);
 
+      bar.appendChild(metaDiv);
+      bar.appendChild(dl);
       card.appendChild(img);
       card.appendChild(bar);
       el.galleryList.appendChild(card);
     }
   }
 
+  function stepAspect(delta) {
+    const n = ASPECT_PRESETS.length;
+    state.selectedAspectIdx = (state.selectedAspectIdx + delta + n) % n;
+    const a = ASPECT_PRESETS[state.selectedAspectIdx];
+    state.aspectRatio = a.value;
+    state.aspectLabel = a.label;
+    state.aspectShort = a.short;
+  }
+
+  function stepLens(delta) {
+    const list = getActiveSeriesLenses();
+    const curPos = list.findIndex((item) => item.idx === state.selectedLensIdx);
+    const nextPos = ((curPos >= 0 ? curPos : 0) + delta + list.length) % list.length;
+    state.selectedLensIdx = list[nextPos].idx;
+  }
+
   function bindEvents() {
-    el.sensorSelect.addEventListener("change", () => {
-      state.selectedSensorIdx = parseInt(el.sensorSelect.value, 10) || 0;
+    el.menuSensorBtn.addEventListener("click", () => openPanel("sensor-format"));
+    el.menuExposureBtn.addEventListener("click", () => openPanel("exposure"));
+    el.menuLensSeriesBtn.addEventListener("click", () => {
+      state.lensSeriesFilter = (state.lenses[state.selectedLensIdx] || {}).series || "All";
+      openPanel("lens-series");
     });
-    el.lensSelect.addEventListener("change", () => {
-      state.selectedLensIdx = parseInt(el.lensSelect.value, 10) || 0;
-    });
-    el.aspectSelect.addEventListener("change", () => {
-      state.aspectRatio = parseFloat(el.aspectSelect.value) || 2.39;
-      state.aspectLabel = el.aspectSelect.options[el.aspectSelect.selectedIndex].text;
-    });
-    el.openGateBtn.addEventListener("click", () => {
+
+    el.prevAspectBtn.addEventListener("click", () => stepAspect(-1));
+    el.nextAspectBtn.addEventListener("click", () => stepAspect(1));
+
+    el.helpTelemetryBtn.addEventListener("click", () => openPanel("telemetry-help"));
+    el.deviceSettingsBtn.addEventListener("click", () => openPanel("device-camera"));
+    el.maskMenuBtn.addEventListener("click", () => openPanel("mask"));
+    el.gridMenuBtn.addEventListener("click", () => openPanel("grid"));
+    el.lutMenuBtn.addEventListener("click", () => openPanel("lut"));
+    el.openGateQuickBtn.addEventListener("click", () => {
       state.openGate = !state.openGate;
-      el.openGateBtn.classList.toggle("active", state.openGate);
+      showToast(state.openGate ? "Open Gate: ON" : "Open Gate: OFF");
     });
-    el.gridSelect.addEventListener("change", () => {
-      state.gridMode = el.gridSelect.value;
-    });
-
-    el.drawerToggleBtn.addEventListener("click", () => {
-      el.inspectorDrawer.classList.toggle("hidden");
-    });
-    el.closeDrawerBtn.addEventListener("click", () => {
-      el.inspectorDrawer.classList.add("hidden");
+    el.surroundQuickBtn.addEventListener("click", () => {
+      state.surroundContext = !state.surroundContext;
+      showToast(state.surroundContext ? "Surround Context: ON" : "Surround Context: OFF");
     });
 
-    el.cameraSelect.addEventListener("change", () => {
-      selectCameraByIndex(parseInt(el.cameraSelect.value, 10) || 0);
-    });
-    el.devFocalInput.addEventListener("input", () => {
-      const v = parseFloat(el.devFocalInput.value);
-      if (v >= 8 && v <= 200) state.deviceFocal35mm = v;
-    });
-    el.maskSelect.addEventListener("change", () => {
-      state.maskOpacity = parseFloat(el.maskSelect.value);
-    });
-    el.surroundCheck.addEventListener("change", () => {
-      state.surroundContext = el.surroundCheck.checked;
-    });
-
-    el.lutSelect.addEventListener("change", () => {
-      state.selectedLutIdx = parseInt(el.lutSelect.value, 10) || 0;
-      state.lutDirty = true;
-    });
-    el.lutIntensity.addEventListener("input", () => {
-      const pct = parseInt(el.lutIntensity.value, 10) || 0;
+    el.lutVerticalRange.addEventListener("input", () => {
+      const pct = parseInt(el.lutVerticalRange.value, 10) || 0;
       state.lutIntensity = pct / 100;
-      el.lutIntVal.textContent = `${pct}%`;
+      const popRange = document.getElementById("popLutRange");
+      const popPct = document.getElementById("popLutPct");
+      if (popRange) popRange.value = String(pct);
+      if (popPct) popPct.textContent = `${pct}%`;
     });
-    el.bakeLutCheck.addEventListener("change", () => {
-      state.bakeLut = el.bakeLutCheck.checked;
+
+    el.slateEditBtn.addEventListener("click", () => openPanel("slate"));
+    el.focalPickerBtn.addEventListener("click", () => openPanel("focal"));
+    el.prevLensBtn.addEventListener("click", () => stepLens(-1));
+    el.nextLensBtn.addEventListener("click", () => stepLens(1));
+
+    el.closePopdownBtn.addEventListener("click", closePanel);
+    el.popdownBackdrop.addEventListener("click", (ev) => {
+      if (ev.target === el.popdownBackdrop) closePanel();
     });
 
     el.cubeFileInput.addEventListener("change", async () => {
@@ -1152,12 +1859,13 @@
       state.luts.push({ id: `custom_${Date.now()}`, name: `${parsed.title} [File]`, lut: parsed });
       state.selectedLutIdx = state.luts.length - 1;
       state.lutDirty = true;
-      refreshLutSelect();
+      if (state.activePanel === "lut") renderActivePanel();
       showToast(`Loaded LUT: ${parsed.title}`);
     });
 
-    el.addLensBtn.addEventListener("click", () => el.lensModal.classList.remove("hidden"));
-    el.cancelLensModal.addEventListener("click", () => el.lensModal.classList.add("hidden"));
+    const closeLensModal = () => el.lensModal.classList.add("hidden");
+    el.cancelLensModal.addEventListener("click", closeLensModal);
+    el.closeLensModalX.addEventListener("click", closeLensModal);
     el.saveLensModal.addEventListener("click", () => {
       const series = el.custLensSeries.value.trim() || "Custom";
       const focal = parseFloat(el.custLensFocal.value) || 35;
@@ -1176,8 +1884,7 @@
       });
       saveCustomLenses();
       state.selectedLensIdx = state.lenses.length - 1;
-      refreshLensSelect();
-      el.lensModal.classList.add("hidden");
+      closeLensModal();
       showToast(`Added Lens: ${name}`);
     });
 
@@ -1186,35 +1893,33 @@
       el.galleryModal.classList.remove("hidden");
     });
     el.closeGalleryModal.addEventListener("click", () => el.galleryModal.classList.add("hidden"));
+    el.galleryModal.addEventListener("click", (ev) => {
+      if (ev.target === el.galleryModal) el.galleryModal.classList.add("hidden");
+    });
 
     el.shutterBtn.addEventListener("click", captureReferenceStill);
 
-    function applyUiScale(val) {
-      const zoomVal = parseFloat(val) || 1.0;
-      document.documentElement.style.setProperty("--ui-zoom", String(zoomVal));
-      try {
-        localStorage.setItem(STORAGE_KEY_UI_SCALE, String(zoomVal));
-      } catch (_) {}
-    }
-
-    if (el.uiScaleSelect) {
-      try {
-        const savedScale = localStorage.getItem(STORAGE_KEY_UI_SCALE);
-        if (savedScale) {
-          el.uiScaleSelect.value = Number(savedScale).toFixed(2).replace(/\.00$/, ".0");
-          if (![...el.uiScaleSelect.options].some((o) => o.value === el.uiScaleSelect.value)) {
-            el.uiScaleSelect.value = savedScale;
-          }
-          applyUiScale(savedScale);
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        closePanel();
+        closeLensModal();
+        el.galleryModal.classList.add("hidden");
+      } else if (ev.code === "Space") {
+        const tag = (document.activeElement && document.activeElement.tagName) || "";
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+          ev.preventDefault();
+          captureReferenceStill();
         }
-      } catch (_) {}
-      el.uiScaleSelect.addEventListener("change", () => applyUiScale(el.uiScaleSelect.value));
-    }
+      }
+    });
+
+    window.addEventListener("resize", syncNativeSafeInsets);
+    window.addEventListener("orientationchange", syncNativeSafeInsets);
   }
 
-  loadCustomLenses();
+  loadPersistedPrefs();
   initBuiltInLuts();
-  populateDropdowns();
+  syncNativeSafeInsets();
   bindEvents();
   initWebGL();
   initCameras();
