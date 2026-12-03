@@ -2,23 +2,51 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOOLS_DIR="${1:-$ROOT/.tools}"
+TOOLS_DIR="${1:-$ROOT/.tools/android-sdk}"
 
-JAVA_HOME="$(find "$TOOLS_DIR" -maxdepth 2 -type d -name 'jdk-*' | head -n1)"
-AAPT2="$(find "$TOOLS_DIR" -type f -name 'aapt2' | head -n1)"
-D8="$(find "$TOOLS_DIR" -type f -name 'd8' | head -n1)"
-ZIPALIGN="$(find "$TOOLS_DIR" -type f -name 'zipalign' | head -n1)"
-APKSIGNER="$(find "$TOOLS_DIR" -type f -name 'apksigner' | head -n1)"
-ANDROID_JAR="$(find "$TOOLS_DIR" -type f -name 'android.jar' | head -n1)"
+locate_tools() {
+    AAPT2="$(find "$TOOLS_DIR" -type f -name 'aapt2' 2>/dev/null | head -n1 || true)"
+    D8="$(find "$TOOLS_DIR" -type f -name 'd8' 2>/dev/null | head -n1 || true)"
+    ZIPALIGN="$(find "$TOOLS_DIR" -type f -name 'zipalign' 2>/dev/null | head -n1 || true)"
+    APKSIGNER="$(find "$TOOLS_DIR" -type f -name 'apksigner' 2>/dev/null | head -n1 || true)"
+    ANDROID_JAR="$(find "$TOOLS_DIR" -type f -name 'android.jar' 2>/dev/null | head -n1 || true)"
+}
 
-for req in "$JAVA_HOME" "$AAPT2" "$D8" "$ZIPALIGN" "$APKSIGNER" "$ANDROID_JAR"; do
+locate_tools
+if [[ -z "$AAPT2" || -z "$D8" || -z "$ZIPALIGN" || -z "$APKSIGNER" || -z "$ANDROID_JAR" ]]; then
+    "$ROOT/scripts/bootstrap_android_tools.sh" "$TOOLS_DIR"
+    locate_tools
+fi
+
+for req in "$AAPT2" "$D8" "$ZIPALIGN" "$APKSIGNER" "$ANDROID_JAR"; do
     if [[ -z "$req" || ! -e "$req" ]]; then
         echo "Missing required Android toolchain artifact in $TOOLS_DIR" >&2
         exit 1
     fi
 done
 
-export PATH="$JAVA_HOME/bin:$PATH"
+# Resolve JDK (prefer explicit JAVA_HOME, bundled jdk-* in TOOLS_DIR, or system JDK)
+RESOLVED_JAVA_HOME="${JAVA_HOME:-}"
+if [[ -z "$RESOLVED_JAVA_HOME" ]]; then
+    RESOLVED_JAVA_HOME="$(find "$TOOLS_DIR" -maxdepth 2 -type d -name 'jdk-*' 2>/dev/null | head -n1 || true)"
+fi
+if [[ -z "$RESOLVED_JAVA_HOME" && -d "/usr/lib/jvm/default" ]]; then
+    RESOLVED_JAVA_HOME="/usr/lib/jvm/default"
+fi
+if [[ -z "$RESOLVED_JAVA_HOME" ]] && command -v javac >/dev/null 2>&1; then
+    RESOLVED_JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+fi
+if [[ -n "$RESOLVED_JAVA_HOME" ]]; then
+    export JAVA_HOME="$RESOLVED_JAVA_HOME"
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
+for cmd in java javac keytool; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Missing required JDK binary: $cmd" >&2
+        exit 1
+    fi
+done
 
 # Sync web-core into android assets
 rm -rf "$ROOT/android/app/src/main/assets/www"
@@ -27,7 +55,7 @@ cp -a "$ROOT/web-core/." "$ROOT/android/app/src/main/assets/www/"
 
 BUILD_TMP="/tmp/cineview_apk_build"
 rm -rf "$BUILD_TMP"
-mkdir -p "$BUILD_TMP/res_flat" "$BUILD_TMP/gen" "$BUILD_TMP/classes" "$BUILD_TMP/dex" "$ROOT/dist/android"
+mkdir -p "$BUILD_TMP/res_flat" "$BUILD_TMP/gen" "$BUILD_TMP/classes" "$BUILD_TMP/dex" "$ROOT/dist/android" "$ROOT/.tools"
 
 # Generate legacy-compatible manifest with package attribute & uses-sdk for manual aapt2 link
 python3 - "$ROOT/android/app/src/main/AndroidManifest.xml" "$BUILD_TMP/AndroidManifest.xml" << 'PYEOF'
@@ -50,7 +78,7 @@ PYEOF
     --java "$BUILD_TMP/gen" \
     "$BUILD_TMP/res.zip"
 
-javac -source 11 -target 11 \
+javac -Xlint:-options -source 11 -target 11 \
     -classpath "$ANDROID_JAR" \
     -d "$BUILD_TMP/classes" \
     "$BUILD_TMP/gen/io/cineview/app/R.java" \
@@ -81,16 +109,18 @@ PYEOF
 
 "$ZIPALIGN" -f -p 4 "$BUILD_TMP/unaligned.apk" "$BUILD_TMP/aligned.apk"
 
-KEYSTORE="$BUILD_TMP/cineview-release.jks"
-keytool -genkeypair \
-    -keystore "$KEYSTORE" \
-    -storepass ${CINEVIEW_KS_PASS} \
-    -keypass ${CINEVIEW_KS_PASS} \
-    -alias cineview \
-    -keyalg RSA \
-    -keysize 2048 \
-    -validity 10000 \
-    -dname "CN=Cineview, OU=Mobile, O=Cineview, L=Arch, S=Linux, C=US"
+KEYSTORE="$ROOT/.tools/cineview-release.jks"
+if [[ ! -f "$KEYSTORE" ]]; then
+    keytool -genkeypair \
+        -keystore "$KEYSTORE" \
+        -storepass ${CINEVIEW_KS_PASS} \
+        -keypass ${CINEVIEW_KS_PASS} \
+        -alias cineview \
+        -keyalg RSA \
+        -keysize 2048 \
+        -validity 10000 \
+        -dname "CN=Cineview, OU=Mobile, O=Cineview, L=Arch, S=Linux, C=US"
+fi
 
 OUT_APK="$ROOT/dist/android/Cineview-1.0.0.apk"
 "$APKSIGNER" sign \

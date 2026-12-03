@@ -36,14 +36,17 @@
 | **Linux Flatpak Bundle** | `dist/flatpak/io.cineview.Cineview.flatpak` | `flatpak install --user dist/flatpak/io.cineview.Cineview.flatpak && flatpak run io.cineview.Cineview` |
 | **Android APK (Signed)** | `dist/android/Cineview-1.0.0.apk` | Sideload on Android 8.0+ or `adb install dist/android/Cineview-1.0.0.apk` |
 | **iPhone (iOS) Instant Profile** | `dist/ios/Cineview-iPhone.mobileconfig` + `dist/ios/cineview-mobile-https-server.py` | Run `python3 dist/ios/cineview-mobile-https-server.py` on your Linux machine and open the HTTPS URL in iPhone Safari (`Share -> Add to Home Screen`) or install the `.mobileconfig` profile |
-| **iPhone (iOS) Xcode / `.ipa`** | `dist/ios/Cineview-Xcode-iOS-Source.tar.gz` + `.github/workflows/release-binaries.yml` | Build directly in Xcode on macOS or via GitHub Actions `macos-latest` to produce `Cineview-1.0.0-iOS.ipa` |
+| **iPhone (iOS) Xcode / `.ipa`** | `dist/ios/Cineview-Xcode-iOS-Source.tar.gz` + `dist/ios/Cineview-1.0.0-iOS.ipa` | Build on your Mac via `./scripts/build_ios_ipa.sh` (directly on macOS or over LAN SSH from Linux `./scripts/build_ios_ipa.sh user@mac-host`) |
 
 ---
 
-## Building from Source
+## Building Locally (No GitHub Actions Needed)
 
+- **Build All Local Distributions (Linux + Self-Test + Android APK + iOS Bundles)**: `./scripts/build_all.sh`
+  - Add `--mac user@mac-host` to also compile and fetch `dist/ios/Cineview-1.0.0-iOS.ipa` over SSH.
 - **Arch Linux Binary**: `make -C linux`
 - **Headless Self-Test**: `./dist/linux/cineview --headless-self-test /tmp/cineview_test`
 - **Arch Pacman, AppImage, & Flatpak**: `./scripts/build_linux_packages.sh`
-- **Android APK**: `./scripts/build_android_apk.sh` (or open `android/` in Android Studio)
-- **iOS Bundles**: `./scripts/build_ios_bundle.sh`
+- **Android APK (Signed)**: `./scripts/build_android_apk.sh` (auto-downloads standalone Android SDK 34/Build-Tools into `.tools/android-sdk` on first run)
+- **iOS WebClip / PWA / Xcode Source**: `./scripts/build_ios_bundle.sh`
+- **iOS Native `.ipa`**: `./scripts/build_ios_ipa.sh` (run directly on macOS, or `./scripts/build_ios_ipa.sh user@mac-host` from Linux)
