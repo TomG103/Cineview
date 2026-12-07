@@ -1,6 +1,6 @@
 # Cineview — Cross-Platform Cinema Director's Viewfinder
 
-**Cineview** is a director's viewfinder and cinema framing application for **Arch Linux**, **Android**, and **iPhone (iOS)**. Inspired by the Blackmagic Camera App, ARRI Camera Companion, and ARRI Artemis Pro, it turns your device's camera into an accurate motion-picture viewfinder.
+**Cineview** is a director's viewfinder and cinema framing application for **Arch / CachyOS Linux**, **Windows 10/11**, **Android**, and **iPhone (iOS)**. Inspired by the Blackmagic Camera App, ARRI Camera Companion, and ARRI Artemis Pro, it turns your device's camera into an accurate motion-picture viewfinder.
 
 ## Core Features
 
@@ -31,22 +31,24 @@
 | Platform / Format | Output Artifact | Install / Run |
 |---|---|---|
 | **Arch Linux (Native Binary)** | `dist/linux/cineview` | `./dist/linux/cineview` |
-| **Arch Linux (`pacman` Package)** | `dist/arch/cineview-1.0.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U dist/arch/cineview-1.0.0-1-x86_64.pkg.tar.zst` |
-| **Linux Portable AppImage** | `dist/appimage/Cineview-1.0.0-x86_64.AppImage` | `chmod +x Cineview-1.0.0-x86_64.AppImage && ./Cineview-1.0.0-x86_64.AppImage` |
+| **Arch Linux (`pacman` Package)** | `dist/arch/cineview-0.5.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U dist/arch/cineview-0.5.0-1-x86_64.pkg.tar.zst` |
+| **Linux Portable AppImage (Type 2 SquashFS)** | `dist/appimage/Cineview-0.5.0-x86_64.AppImage` | Double-click in CachyOS Package Installer / Gear Lever, or `chmod +x Cineview-0.5.0-x86_64.AppImage && ./Cineview-0.5.0-x86_64.AppImage` |
 | **Linux Flatpak Bundle** | `dist/flatpak/io.cineview.Cineview.flatpak` | `flatpak install --user dist/flatpak/io.cineview.Cineview.flatpak && flatpak run io.cineview.Cineview` |
-| **Android APK (Signed)** | `dist/android/Cineview-1.0.0.apk` | Sideload on Android 8.0+ or `adb install dist/android/Cineview-1.0.0.apk` |
+| **Windows 10 / 11 (x86_64 Portable)** | `dist/windows/Cineview-0.5.0-x86_64.exe` + `dist/windows/Cineview-0.5.0-Windows-x86_64.zip` | Run `Cineview-0.5.0-x86_64.exe` directly on Windows 10/11 (no installer required) |
+| **Android APK (Signed)** | `dist/android/Cineview-0.5.0.apk` | Sideload on Android 8.0+ or `adb install dist/android/Cineview-0.5.0.apk` |
 | **iPhone (iOS) Instant Profile** | `dist/ios/Cineview-iPhone.mobileconfig` + `dist/ios/cineview-mobile-https-server.py` | Run `python3 dist/ios/cineview-mobile-https-server.py` on your Linux machine and open the HTTPS URL in iPhone Safari (`Share -> Add to Home Screen`) or install the `.mobileconfig` profile |
-| **iPhone (iOS) Xcode / `.ipa`** | `dist/ios/Cineview-Xcode-iOS-Source.tar.gz` + `dist/ios/Cineview-1.0.0-iOS.ipa` | Build on your Mac via `./scripts/build_ios_ipa.sh` (directly on macOS or over LAN SSH from Linux `./scripts/build_ios_ipa.sh user@mac-host`) |
+| **iPhone (iOS) Xcode / `.ipa`** | `dist/ios/Cineview-Xcode-iOS-Source.tar.gz` + `dist/ios/Cineview-0.5.0-iOS.ipa` | Build on your Mac via `./scripts/build_ios_ipa.sh` (directly on macOS or over LAN SSH from Linux `./scripts/build_ios_ipa.sh user@mac-host`) |
 
 ---
 
 ## Building Locally (No GitHub Actions Needed)
 
-- **Build All Local Distributions (Linux + Self-Test + Android APK + iOS Bundles)**: `./scripts/build_all.sh`
-  - Add `--mac user@mac-host` to also compile and fetch `dist/ios/Cineview-1.0.0-iOS.ipa` over SSH.
+- **Build All Local Distributions (Linux + Self-Tests + Android APK + iOS Bundles + Windows EXE/ZIP)**: `./scripts/build_all.sh`
+  - Add `--mac user@mac-host` to also compile and fetch `dist/ios/Cineview-0.5.0-iOS.ipa` over SSH.
 - **Arch Linux Binary**: `make -C linux`
 - **Headless Self-Test**: `./dist/linux/cineview --headless-self-test /tmp/cineview_test`
-- **Arch Pacman, AppImage, & Flatpak**: `./scripts/build_linux_packages.sh`
+- **Arch Pacman, Type 2 AppImage, & Flatpak**: `./scripts/build_linux_packages.sh`
+- **Windows 10 / 11 Portable EXE & ZIP**: `./scripts/build_windows.sh`
 - **Android APK (Signed)**: `./scripts/build_android_apk.sh` (auto-downloads standalone Android SDK 34/Build-Tools into `.tools/android-sdk` on first run)
 - **iOS WebClip / PWA / Xcode Source**: `./scripts/build_ios_bundle.sh`
 - **iOS Native `.ipa`**: `./scripts/build_ios_ipa.sh` (run directly on macOS, or `./scripts/build_ios_ipa.sh user@mac-host` from Linux)

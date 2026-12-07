@@ -75,6 +75,8 @@ PYEOF
     --manifest "$BUILD_TMP/AndroidManifest.xml" \
     --min-sdk-version 26 \
     --target-sdk-version 34 \
+    --version-code 1 \
+    --version-name 0.5.0 \
     -I "$ANDROID_JAR" \
     --java "$BUILD_TMP/gen" \
     "$BUILD_TMP/res.zip"
@@ -148,7 +150,7 @@ if [[ ! -f "$KEYSTORE" ]]; then
     chmod 600 "$KEYSTORE"
 fi
 
-OUT_APK="$ROOT/dist/android/Cineview-1.0.0.apk"
+OUT_APK="$ROOT/dist/android/Cineview-0.5.0.apk"
 rm -f "$OUT_APK" "${OUT_APK}.idsig"
 "$APKSIGNER" sign \
     --ks "$KEYSTORE" \

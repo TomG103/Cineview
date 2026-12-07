@@ -1123,11 +1123,25 @@
     state.shots.unshift({ filename, shotName, sceneNote, dataUrl, timestamp: nowStr });
     el.shotCount.textContent = String(state.shots.length);
 
+    saveShotPng(dataUrl, filename);
+  }
+
+  function saveShotPng(dataUrl, filename) {
     if (window.CineviewNative && typeof window.CineviewNative.savePhoto === "function") {
       try {
-        window.CineviewNative.savePhoto(dataUrl, filename);
-        showToast(`Saved to Photos: ${filename}`);
-        return;
+        const res = window.CineviewNative.savePhoto(dataUrl, filename);
+        if (res && typeof res.then === "function") {
+          res.then((msg) => {
+            showToast(typeof msg === "string" && msg ? msg : `Saved Shot: ${filename}`);
+          }).catch(() => {
+            triggerBrowserDownload(dataUrl, filename);
+          });
+          return;
+        }
+        if (res !== false) {
+          showToast(`Saved to Photos: ${filename}`);
+          return;
+        }
       } catch (e) {
         console.warn("Native save fallback:", e);
       }
@@ -1143,7 +1157,10 @@
         return;
       } catch (_) {}
     }
+    triggerBrowserDownload(dataUrl, filename);
+  }
 
+  function triggerBrowserDownload(dataUrl, filename) {
     const a = document.createElement("a");
     a.href = dataUrl;
     a.download = filename;
@@ -1805,11 +1822,11 @@
       const metaDiv = document.createElement("div");
       metaDiv.innerHTML = `<strong>${escapeHtml(s.shotName)}</strong><br><span style="color:#94a3b8;font-size:0.8rem">${escapeHtml(s.sceneNote || s.timestamp)}</span>`;
 
-      const dl = document.createElement("a");
-      dl.href = s.dataUrl;
-      dl.download = s.filename;
+      const dl = document.createElement("button");
+      dl.type = "button";
       dl.className = "btn-chip accent";
-      dl.textContent = "Download PNG";
+      dl.textContent = "Save PNG";
+      dl.addEventListener("click", () => saveShotPng(s.dataUrl, s.filename));
 
       bar.appendChild(metaDiv);
       bar.appendChild(dl);

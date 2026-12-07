@@ -35,7 +35,7 @@ stage_dir = Path(sys.argv[1])
 REPO_URL = "https://dl.google.com/android/repository/repository2-3.xml"
 BASE_URL = "https://dl.google.com/android/repository/"
 
-req = urllib.request.Request(REPO_URL, headers={"User-Agent": "Cineview-Bootstrap/1.0"})
+req = urllib.request.Request(REPO_URL, headers={"User-Agent": "Cineview-Bootstrap/0.5.0"})
 with urllib.request.urlopen(req, timeout=30) as resp:
     xml_data = resp.read()
 root = ET.fromstring(xml_data)
@@ -75,7 +75,7 @@ def download_and_verify(url: str, expected_hex: str, ctype: str, dest: Path):
     if not url.startswith("https://dl.google.com/android/repository/"):
         raise RuntimeError(f"Refusing non-HTTPS or untrusted host: {url}")
     print(f"Downloading {url} ...")
-    r = urllib.request.Request(url, headers={"User-Agent": "Cineview-Bootstrap/1.0"})
+    r = urllib.request.Request(url, headers={"User-Agent": "Cineview-Bootstrap/0.5.0"})
     if ctype == "sha-256" or ctype == "sha256" or len(expected_hex) == 64:
         h = hashlib.sha256()
     elif ctype == "sha-1" or ctype == "sha1" or len(expected_hex) == 40:

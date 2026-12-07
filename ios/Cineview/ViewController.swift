@@ -21,11 +21,16 @@ final class ViewController: UIViewController, WKUIDelegate, WKNavigationDelegate
         let contentController = WKUserContentController()
         contentController.add(self, name: "cineview")
 
+        let deviceLabel = "\(UIDevice.current.model) (\(UIDevice.current.systemName) \(UIDevice.current.systemVersion))"
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+
         let bridgeScript = """
+        window.__cineviewSafeInsets = {"top":0,"right":0,"bottom":0,"left":0};
         window.CineviewNative = {
-          getDeviceName: function() { return "\(UIDevice.current.model) (\(UIDevice.current.systemName) \(UIDevice.current.systemVersion))"; },
+          getDeviceName: function() { return "\(deviceLabel)"; },
           getCameraListJson: function() { return \(escapedCameraMetadataJson()); },
-          getSafeInsetsJson: function() { return \(escapedSafeInsetsJson()); }
+          getSafeInsetsJson: function() { return JSON.stringify(window.__cineviewSafeInsets || {"top":0,"right":0,"bottom":0,"left":0}); }
         };
         """
         contentController.addUserScript(WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -65,28 +70,15 @@ final class ViewController: UIViewController, WKUIDelegate, WKNavigationDelegate
     private func pushSafeInsetsToWeb() {
         let i = view.safeAreaInsets
         let js = String(
-            format: "window.CineviewApplySafeInsets && window.CineviewApplySafeInsets(%.1f, %.1f, %.1f, %.1f);",
+            format: "window.__cineviewSafeInsets={\"top\":%.1f,\"right\":%.1f,\"bottom\":%.1f,\"left\":%.1f};window.CineviewApplySafeInsets&&window.CineviewApplySafeInsets(%.1f,%.1f,%.1f,%.1f);",
+            Double(i.top), Double(i.right), Double(i.bottom), Double(i.left),
             Double(i.top), Double(i.right), Double(i.bottom), Double(i.left)
         )
         webView?.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    private func escapedSafeInsetsJson() -> String {
-        let i = view.safeAreaInsets
-        let dict: [String: Double] = [
-            "top": Double(i.top),
-            "right": Double(i.right),
-            "bottom": Double(i.bottom),
-            "left": Double(i.left),
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict),
-              let jsonStr = String(data: data, encoding: .utf8) else {
-            return "\"{\\\"top\\\":0,\\\"right\\\":0,\\\"bottom\\\":0,\\\"left\\\":0}\""
-        }
-        let escaped = jsonStr
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        return "\"\(escaped)\""
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pushSafeInsetsToWeb()
     }
 
     private func escapedCameraMetadataJson() -> String {

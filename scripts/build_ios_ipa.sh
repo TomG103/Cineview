@@ -17,7 +17,7 @@ MODE B — Run directly on your Mac (inside the repo or extracted Xcode tarball)
   IOS_TEAM_ID=YOURTEAMID ./build_ios_ipa.sh   # Optional: Apple Developer signing
 
 Output:
-  dist/ios/Cineview-1.0.0-iOS.ipa (or ./Cineview-1.0.0-iOS.ipa when standalone)
+  dist/ios/Cineview-0.5.0-iOS.ipa (or ./Cineview-0.5.0-iOS.ipa when standalone)
 EOF
 }
 
@@ -61,7 +61,7 @@ if [[ "$OS_NAME" == "Darwin" ]]; then
     fi
 
     mkdir -p "$OUT_DIR"
-    OUT_IPA="$OUT_DIR/Cineview-1.0.0-iOS.ipa"
+    OUT_IPA="$OUT_DIR/Cineview-0.5.0-iOS.ipa"
     BUILD_TMP="$(mktemp -d -t cineview_ios_xcode_build.XXXXXX)"
     trap 'rm -rf "$BUILD_TMP"' EXIT
     mkdir -p "$BUILD_TMP/Payload"
@@ -135,7 +135,7 @@ echo "=== [1/4] Refreshing local iOS Xcode source tarball ==="
 "$ROOT/scripts/build_ios_bundle.sh"
 
 SRC_TAR="$ROOT/dist/ios/Cineview-Xcode-iOS-Source.tar.gz"
-OUT_IPA="$ROOT/dist/ios/Cineview-1.0.0-iOS.ipa"
+OUT_IPA="$ROOT/dist/ios/Cineview-0.5.0-iOS.ipa"
 
 if [[ -n "${IOS_TEAM_ID:-}" && ! "$IOS_TEAM_ID" =~ ^[A-Za-z0-9]{10}$ ]]; then
     echo "Error: IOS_TEAM_ID must be a 10-character alphanumeric Apple Team ID." >&2
@@ -160,8 +160,8 @@ ssh -p "$SSH_PORT" "$MAC_TARGET" "
     $TEAM_ENV ./build_ios_ipa.sh
 "
 
-echo "=== [4/4] Retrieving Cineview-1.0.0-iOS.ipa ==="
-scp -P "$SSH_PORT" "$MAC_TARGET:$REMOTE_DIR/Cineview-1.0.0-iOS.ipa" "$OUT_IPA"
+echo "=== [4/4] Retrieving Cineview-0.5.0-iOS.ipa ==="
+scp -P "$SSH_PORT" "$MAC_TARGET:$REMOTE_DIR/Cineview-0.5.0-iOS.ipa" "$OUT_IPA"
 ssh -p "$SSH_PORT" "$MAC_TARGET" "rm -rf '$REMOTE_DIR'" || true
 
 echo "iOS IPA retrieved successfully: $OUT_IPA"

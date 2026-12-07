@@ -15,11 +15,12 @@ while [[ $# -gt 0 ]]; do
 Usage: ./scripts/build_all.sh [--mac <user@mac-host>]
 
 Builds all Cineview distributions locally into dist/:
-  1. Linux binary, Arch .pkg.tar.zst, AppImage, & Flatpak
-  2. Linux headless self-test verification
+  1. Linux binary, Arch .pkg.tar.zst, Type 2 SquashFS AppImage, & Flatpak
+  2. Linux native & AppImage headless self-test verification
   3. Signed Android APK (auto-bootstrapping SDK tools into .tools/android-sdk)
   4. iOS WebClip (.mobileconfig), LAN PWA tarball, & Xcode source tarball
-  5. (Optional) iOS .ipa via remote SSH to your Mac when --mac or MAC_HOST is set
+  5. Windows 10/11 x86_64 native .exe & portable .zip (+ Wine self-test when available)
+  6. (Optional) iOS .ipa via remote SSH to your Mac when --mac or MAC_HOST is set
 EOF
             exit 0
             ;;
@@ -30,20 +31,24 @@ EOF
     esac
 done
 
-echo "=== [1/4] Building Linux Binary & Packages ==="
+echo "=== [1/5] Building Linux Binary & Packages ==="
 "$ROOT/scripts/build_linux_packages.sh"
 
-echo "=== [2/4] Running Linux Headless Self-Test ==="
+echo "=== [2/5] Running Linux Native & AppImage Headless Self-Tests ==="
 "$ROOT/dist/linux/cineview" --headless-self-test
+"$ROOT/dist/appimage/Cineview-0.5.0-x86_64.AppImage" --headless-self-test
 
-echo "=== [3/4] Building Signed Android APK ==="
+echo "=== [3/5] Building Signed Android APK ==="
 "$ROOT/scripts/build_android_apk.sh"
 
-echo "=== [4/4] Building iOS Bundles & Xcode Source Tarball ==="
+echo "=== [4/5] Building iOS Bundles & Xcode Source Tarball ==="
 "$ROOT/scripts/build_ios_bundle.sh"
 
+echo "=== [5/5] Building Windows x86_64 Executable & Zip ==="
+"$ROOT/scripts/build_windows.sh"
+
 if [[ -n "$MAC_TARGET" ]]; then
-    echo "=== [5/5] Building iOS .ipa via Mac SSH ($MAC_TARGET) ==="
+    echo "=== [6/6] Building iOS .ipa via Mac SSH ($MAC_TARGET) ==="
     "$ROOT/scripts/build_ios_ipa.sh" "$MAC_TARGET"
 fi
 

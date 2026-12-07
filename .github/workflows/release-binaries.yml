@@ -7,20 +7,71 @@ permissions:
   contents: read
 
 jobs:
+  build-linux-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK4, Libadwaita, GStreamer & Flatpak Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config zlib1g-dev flatpak \
+            libgtk-4-dev libadwaita-1-dev libepoxy-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            libjson-glib-dev libcairo2-dev libpango1.0-dev \
+            python3-gi gir1.2-gdkpixbuf-2.0 librsvg2-common adwaita-icon-theme
+
+      - name: Build Linux Native Binary, Type 2 AppImage, and Flatpak
+        run: |
+          ./scripts/build_linux_packages.sh
+          ./dist/linux/cineview --headless-self-test
+          ./dist/appimage/Cineview-0.5.0-x86_64.AppImage --headless-self-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cineview-Linux-AppImage
+          path: dist/appimage/Cineview-0.5.0-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cineview-Linux-Flatpak
+          path: dist/flatpak/io.cineview.Cineview.flatpak
+
+  build-windows-exe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 Cross-Compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 python3-gi gir1.2-gdkpixbuf-2.0 librsvg2-common
+
+      - name: Build Windows x86_64 Portable EXE and ZIP
+        run: |
+          ./scripts/build_windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cineview-Windows-x86_64
+          path: |
+            dist/windows/Cineview-0.5.0-x86_64.exe
+            dist/windows/Cineview-0.5.0-Windows-x86_64.zip
+
   build-ios-ipa:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Sync web-core into iOS bundle
+      - name: Generate iOS Assets and Sync web-core
         run: |
-          rm -rf ios/Cineview/www
-          mkdir -p ios/Cineview/www
-          cp -a web-core/. ios/Cineview/www/
+          ./scripts/build_ios_bundle.sh
 
       - name: Build Unsigned iOS IPA
         run: |
-          rm -rf "$RUNNER_TEMP/build_ios" Payload Cineview-1.0.0-iOS.ipa
+          rm -rf "$RUNNER_TEMP/build_ios" Payload Cineview-0.5.0-iOS.ipa
           xcodebuild -project ios/Cineview.xcodeproj \
             -scheme Cineview \
             -configuration Release \
@@ -35,13 +86,13 @@ jobs:
           mkdir -p Payload
           cp -R "$RUNNER_TEMP/build_ios/Build/Products/Release-iphoneos/Cineview.app" Payload/
           codesign --force --deep --sign - Payload/Cineview.app
-          ditto -c -k --sequesterRsrc --keepParent Payload Cineview-1.0.0-iOS.ipa
-          ls -lh Cineview-1.0.0-iOS.ipa
+          ditto -c -k --sequesterRsrc --keepParent Payload Cineview-0.5.0-iOS.ipa
+          ls -lh Cineview-0.5.0-iOS.ipa
 
       - uses: actions/upload-artifact@v4
         with:
           name: Cineview-iOS-IPA
-          path: Cineview-1.0.0-iOS.ipa
+          path: Cineview-0.5.0-iOS.ipa
 
   build-android-apk:
     runs-on: ubuntu-latest
@@ -103,10 +154,10 @@ jobs:
           fi
           gradle -p android assembleRelease --no-daemon --stacktrace
           rm -rf android/keystore
-          cp android/app/build/outputs/apk/release/app-release.apk Cineview-1.0.0-Android.apk
-          ls -lh Cineview-1.0.0-Android.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Cineview-0.5.0-Android.apk
+          ls -lh Cineview-0.5.0-Android.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Cineview-Android-APK
-          path: Cineview-1.0.0-Android.apk
+          path: Cineview-0.5.0-Android.apk

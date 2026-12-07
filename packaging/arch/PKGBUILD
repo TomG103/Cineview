@@ -1,11 +1,12 @@
 # Maintainer: Cineview Project
 pkgname=cineview
-pkgver=1.0.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Cinema director's viewfinder with lens profiles, .cube 3D LUTs, and shot metadata slates"
 arch=('x86_64')
 license=('MIT')
-depends=('gtk4' 'libadwaita' 'libepoxy' 'gstreamer' 'gst-plugins-base-libs' 'json-glib' 'pango' 'cairo')
+depends=('gtk4' 'libadwaita' 'libepoxy' 'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-good' 'json-glib' 'pango' 'cairo' 'hicolor-icon-theme')
+optdepends=('gst-plugin-pipewire: PipeWire camera portal support')
 makedepends=('gcc' 'make' 'pkgconf')
 
 build() {
@@ -19,6 +20,9 @@ package() {
     install -Dm644 "shared/sensors.json" "$pkgdir/usr/share/cineview/sensors.json"
     install -Dm644 "shared/lenses.json" "$pkgdir/usr/share/cineview/lenses.json"
     install -Dm644 "shared/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.cineview.Cineview.svg"
+    if [[ -f "shared/icon-256.png" ]]; then
+        install -Dm644 "shared/icon-256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.cineview.Cineview.png"
+    fi
     install -Dm644 "packaging/flatpak/io.cineview.Cineview.desktop" "$pkgdir/usr/share/applications/io.cineview.Cineview.desktop"
     install -Dm644 "packaging/flatpak/io.cineview.Cineview.metainfo.xml" "$pkgdir/usr/share/metainfo/io.cineview.Cineview.metainfo.xml"
     for f in shared/luts/*.cube; do
