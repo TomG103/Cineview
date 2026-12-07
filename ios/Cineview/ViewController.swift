@@ -3,7 +3,7 @@ import Photos
 import UIKit
 import WebKit
 
-final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandler {
+final class ViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private var webView: WKWebView!
 
     override var prefersStatusBarHidden: Bool { true }
@@ -17,7 +17,6 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
 
         let contentController = WKUserContentController()
         contentController.add(self, name: "cineview")
@@ -29,7 +28,7 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
           getSafeInsetsJson: function() { return \(escapedSafeInsetsJson()); }
         };
         """
-        contentController.addUserScript(WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        contentController.addUserScript(WKUserScript(source: bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = contentController
 
         webView = WKWebView(frame: view.bounds, configuration: config)
@@ -39,6 +38,7 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.uiDelegate = self
+        webView.navigationDelegate = self
         view.addSubview(webView)
 
         AVCaptureDevice.requestAccess(for: .video) { _ in
@@ -117,6 +117,25 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         return "\"\(escaped)\""
     }
 
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.cancel)
+            return
+        }
+        let bundleWWW = Bundle.main.resourceURL?.appendingPathComponent("www", isDirectory: true).standardizedFileURL
+        if url.isFileURL,
+           let allowedRoot = bundleWWW?.path,
+           url.standardizedFileURL.path.hasPrefix(allowedRoot) {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
+        }
+    }
+
     @available(iOS 15.0, *)
     func webView(
         _ webView: WKWebView,
@@ -125,14 +144,20 @@ final class ViewController: UIViewController, WKUIDelegate, WKScriptMessageHandl
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        decisionHandler(.grant)
+        if frame.isMainFrame && type == .camera && (origin.protocol == "file" || origin.host.isEmpty) {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.deny)
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any],
+        guard message.frameInfo.isMainFrame,
+              let body = message.body as? [String: Any],
               let action = body["action"] as? String,
               action == "savePhoto",
-              let dataUrl = body["dataUrl"] as? String else { return }
+              let dataUrl = body["dataUrl"] as? String,
+              dataUrl.utf8.count <= 32 * 1024 * 1024 else { return }
 
         let base64 = dataUrl.components(separatedBy: ",").last ?? dataUrl
         guard let imgData = Data(base64Encoded: base64),

@@ -62,7 +62,7 @@ if [[ "$OS_NAME" == "Darwin" ]]; then
 
     mkdir -p "$OUT_DIR"
     OUT_IPA="$OUT_DIR/Cineview-1.0.0-iOS.ipa"
-    BUILD_TMP="/tmp/cineview_ios_xcode_build_$$"
+    BUILD_TMP="$(mktemp -d -t cineview_ios_xcode_build.XXXXXX)"
     trap 'rm -rf "$BUILD_TMP"' EXIT
     mkdir -p "$BUILD_TMP/Payload"
 
@@ -136,10 +136,15 @@ echo "=== [1/4] Refreshing local iOS Xcode source tarball ==="
 
 SRC_TAR="$ROOT/dist/ios/Cineview-Xcode-iOS-Source.tar.gz"
 OUT_IPA="$ROOT/dist/ios/Cineview-1.0.0-iOS.ipa"
-REMOTE_DIR="/tmp/cineview_ios_remote_$$"
+
+if [[ -n "${IOS_TEAM_ID:-}" && ! "$IOS_TEAM_ID" =~ ^[A-Za-z0-9]{10}$ ]]; then
+    echo "Error: IOS_TEAM_ID must be a 10-character alphanumeric Apple Team ID." >&2
+    exit 1
+fi
+
+REMOTE_DIR="$(ssh -p "$SSH_PORT" "$MAC_TARGET" "mktemp -d /tmp/cineview_ios_remote.XXXXXX")"
 
 echo "=== [2/4] Uploading Xcode project to $MAC_TARGET:$REMOTE_DIR ==="
-ssh -p "$SSH_PORT" "$MAC_TARGET" "mkdir -p '$REMOTE_DIR'"
 scp -P "$SSH_PORT" "$SRC_TAR" "$SCRIPT_DIR/build_ios_ipa.sh" "$MAC_TARGET:$REMOTE_DIR/"
 
 echo "=== [3/4] Running xcodebuild remotely on $MAC_TARGET ==="

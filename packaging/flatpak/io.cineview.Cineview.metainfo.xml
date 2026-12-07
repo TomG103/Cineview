@@ -11,6 +11,7 @@
     </p>
   </description>
   <launchable type="desktop-id">io.cineview.Cineview.desktop</launchable>
+  <url type="homepage">https://github.com/TomG103/Cineview</url>
   <provides>
     <binary>cineview</binary>
   </provides>

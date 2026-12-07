@@ -25,6 +25,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -60,13 +61,25 @@ public class MainActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setAllowFileAccessFromFileURLs(true);
-        ws.setAllowUniversalAccessFromFileURLs(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowFileAccessFromFileURLs(false);
+        ws.setAllowUniversalAccessFromFileURLs(false);
+        ws.setAllowContentAccess(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
 
         webView.addJavascriptInterface(new CineviewBridge(this), "CineviewNative");
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request != null ? request.getUrl() : null;
+                if (u != null && "file".equals(u.getScheme())
+                        && u.getPath() != null
+                        && u.getPath().startsWith("/android_asset/www/")) {
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -200,7 +213,26 @@ class PermissionGrantRunnable implements Runnable {
     @Override
     public void run() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            request.grant(request.getResources());
+            Uri origin = request.getOrigin();
+            boolean trustedOrigin = origin != null && "file".equals(origin.getScheme());
+            if (!trustedOrigin) {
+                request.deny();
+                return;
+            }
+            String[] requested = request.getResources();
+            boolean wantsCamera = false;
+            if (requested != null) {
+                for (String r : requested) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                        wantsCamera = true;
+                    }
+                }
+            }
+            if (wantsCamera) {
+                request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                request.deny();
+            }
         }
     }
 }
@@ -298,12 +330,18 @@ class CineviewBridge {
     @JavascriptInterface
     public boolean savePhoto(String dataUrl, String filename) {
         try {
+            if (dataUrl == null || dataUrl.length() > 32 * 1024 * 1024) return false;
+            String rawName = (filename != null && !filename.trim().isEmpty()) ? filename.trim() : "Cineview_SHOT.png";
+            String safeName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (safeName.length() > 120) safeName = safeName.substring(0, 120);
+            if (!safeName.toLowerCase(Locale.US).endsWith(".png")) safeName = safeName + ".png";
+
             int comma = dataUrl.indexOf(',');
             String b64 = comma >= 0 ? dataUrl.substring(comma + 1) : dataUrl;
             byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
 
             ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
             cv.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cineview");

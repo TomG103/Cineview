@@ -4,6 +4,13 @@ android/.gradle/
 android/build/
 android/app/build/
 android/keystore/
+*.jks
+*.keystore
+*.pass
+*.pem
+*.key
+.env
+.env.*
 build_ios/
 Payload/
 *.ipa

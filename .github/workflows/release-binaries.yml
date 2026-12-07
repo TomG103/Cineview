@@ -3,6 +3,9 @@ name: Build Cineview Binaries
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-ios-ipa:
     runs-on: macos-latest
@@ -66,22 +69,40 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Sync web-core and Build Signed Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CINEVIEW_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CINEVIEW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CINEVIEW_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           rm -rf android/app/src/main/assets/www
           mkdir -p android/app/src/main/assets/www android/keystore
+          chmod 700 android/keystore
           cp -a web-core/. android/app/src/main/assets/www/
-          if [ ! -f android/keystore/cineview-release.jks ]; then
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$CINEVIEW_KS_PASS" ] && [ -n "$CINEVIEW_KEY_PASS" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/keystore/cineview-release.jks
+            chmod 600 android/keystore/cineview-release.jks
+          else
+            EPHEMERAL_PASS="$(openssl rand -hex 24)"
+            PASS_FILE="$RUNNER_TEMP/ks.pass"
+            umask 0077
+            printf '%s\n' "$EPHEMERAL_PASS" > "$PASS_FILE"
             keytool -genkeypair \
               -keystore android/keystore/cineview-release.jks \
-              -storepass ${CINEVIEW_KS_PASS} \
-              -keypass ${CINEVIEW_KS_PASS} \
+              -storepass:file "$PASS_FILE" \
+              -keypass:file "$PASS_FILE" \
               -alias cineview \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Cineview, OU=Mobile, O=Cineview, L=Arch, S=Linux, C=US"
+              -dname "CN=Cineview, OU=Mobile, O=Cineview, C=US"
+            rm -f "$PASS_FILE"
+            export CINEVIEW_KS_PASS="$EPHEMERAL_PASS"
+            export CINEVIEW_KEY_PASS="$EPHEMERAL_PASS"
+            export CINEVIEW_KEY_ALIAS="cineview"
           fi
           gradle -p android assembleRelease --no-daemon --stacktrace
+          rm -rf android/keystore
           cp android/app/build/outputs/apk/release/app-release.apk Cineview-1.0.0-Android.apk
           ls -lh Cineview-1.0.0-Android.apk
 

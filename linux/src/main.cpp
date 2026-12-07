@@ -1873,7 +1873,18 @@ void on_activate(GtkApplication* app, gpointer user_data) {
                 ? &s->luts[s->selected_lut_idx].lut
                 : nullptr;
             meta.lut_name = lut ? lut->title : "None";
-            if (!SlateRenderer::render_reference_shot(frame, meta, lut, "/tmp/cineview_gui_smoke_shot.png")) {
+            gchar* smoke_dir = g_dir_make_tmp("cineview-smoke-XXXXXX", nullptr);
+            std::string smoke_png = smoke_dir
+                ? (fs::path(smoke_dir) / "gui_smoke_shot.png").string()
+                : "";
+            bool ok = !smoke_png.empty() &&
+                      SlateRenderer::render_reference_shot(frame, meta, lut, smoke_png);
+            if (smoke_dir) {
+                std::error_code ec;
+                fs::remove_all(smoke_dir, ec);
+                g_free(smoke_dir);
+            }
+            if (!ok) {
                 std::cerr << "FAIL: SlateRenderer failed during GUI smoke test\n";
                 if (s->app) g_application_quit(G_APPLICATION(s->app));
                 return G_SOURCE_REMOVE;
@@ -2005,8 +2016,16 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string arg(argv[i]);
         if (arg == "--headless-self-test") {
-            std::string out_dir = (i + 1 < argc) ? argv[i + 1] : "/tmp/cineview_self_test";
-            return run_headless_self_test(out_dir, argv[0]);
+            if (i + 1 < argc) {
+                return run_headless_self_test(argv[i + 1], argv[0]);
+            }
+            gchar* tmp_dir = g_dir_make_tmp("cineview-selftest-XXXXXX", nullptr);
+            if (!tmp_dir) return 1;
+            int rc = run_headless_self_test(tmp_dir, argv[0]);
+            std::error_code ec;
+            fs::remove_all(tmp_dir, ec);
+            g_free(tmp_dir);
+            return rc;
         } else if (arg == "--gui-smoke-test") {
             gui_smoke = true;
         } else {

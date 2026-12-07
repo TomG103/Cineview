@@ -1,24 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 0022
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS_DIR="${1:-$ROOT/.tools}"
 APPIMAGETOOL="$TOOLS_DIR/appimagetool-x86_64.AppImage"
 BIN="$ROOT/dist/linux/cineview"
 
-make -C "$ROOT/linux"
+WORK_TMP="$(mktemp -d -t cineview_linux_pkg.XXXXXX)"
+trap 'rm -rf "$WORK_TMP"' EXIT
+
+make -C "$ROOT/linux" clean all
 
 mkdir -p "$ROOT/dist/arch" "$ROOT/dist/appimage" "$ROOT/dist/flatpak"
 
 echo "=== 1. Building Arch Linux Pacman Package (.pkg.tar.zst) ==="
-PKG_TMP="/tmp/cineview_arch_pkg"
-rm -rf "$PKG_TMP"
-mkdir -p "$PKG_TMP/src/cineview-src"
-cp -a "$ROOT/linux" "$ROOT/shared" "$ROOT/packaging" "$ROOT/dist" "$PKG_TMP/src/cineview-src/"
+PKG_TMP="$WORK_TMP/arch_pkg"
+mkdir -p "$PKG_TMP/src/cineview-src/dist/linux"
+cp -a "$ROOT/linux" "$ROOT/shared" "$ROOT/packaging" "$PKG_TMP/src/cineview-src/"
+cp "$BIN" "$PKG_TMP/src/cineview-src/dist/linux/cineview"
+chmod -R u+rwX,go+rX,go-w "$PKG_TMP/src/cineview-src"
+chmod 0755 "$PKG_TMP/src/cineview-src/dist/linux/cineview"
+
 sed 's/^build()/build() {\n    return 0\n}\n_unused_build()/' "$ROOT/packaging/arch/PKGBUILD" > "$PKG_TMP/PKGBUILD"
+
+# Sanitize pacman -Qi inside makepkg so .BUILDINFO records only runtime dependencies,
+# never the builder's full personal workstation package inventory.
+PACMAN_WRAPPER="$WORK_TMP/pacman_sanitized"
+cat > "$PACMAN_WRAPPER" << 'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-Qi" && $# -eq 1 ]]; then
+    exec /usr/bin/pacman -Qi gtk4 libadwaita libepoxy gstreamer gst-plugins-base-libs json-glib pango cairo 2>/dev/null
+fi
+exec /usr/bin/pacman "$@"
+EOF
+chmod 0755 "$PACMAN_WRAPPER"
+
+rm -f "$ROOT/dist/arch/"cineview-*.pkg.tar.*
 (
     cd "$PKG_TMP"
-    PKGDEST="$ROOT/dist/arch" makepkg -e -f -d --nodeps
+    PACMAN="$PACMAN_WRAPPER" \
+    PACKAGER="Cineview Contributors <noreply@cineview.invalid>" \
+    BUILDDIR="$PKG_TMP" \
+    PKGDEST="$ROOT/dist/arch" \
+    makepkg -e -f -d --nodeps
 )
 ls -lh "$ROOT/dist/arch/"
 
@@ -86,14 +111,13 @@ bundle_multimedia_and_libs() {
 }
 
 echo "=== 2. Building Linux AppImage ==="
-APPDIR="/tmp/Cineview.AppDir"
-rm -rf "$APPDIR"
+APPDIR="$WORK_TMP/Cineview.AppDir"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/cineview/luts" \
          "$APPDIR/usr/share/applications" "$APPDIR/usr/share/metainfo" \
          "$APPDIR/usr/share/icons/hicolor/scalable/apps"
 
 cp "$BIN" "$APPDIR/usr/bin/cineview.bin"
-chmod +x "$APPDIR/usr/bin/cineview.bin"
+chmod 0755 "$APPDIR/usr/bin/cineview.bin"
 cp "$ROOT/shared/sensors.json" "$ROOT/shared/lenses.json" "$APPDIR/usr/share/cineview/"
 cp "$ROOT/shared/luts/"*.cube "$APPDIR/usr/share/cineview/luts/"
 cp "$ROOT/shared/icon.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/io.cineview.Cineview.svg"
@@ -122,36 +146,42 @@ export LIBCAMERA_IPA_MODULE_PATH="${HERE}/usr/lib/libcamera/ipa"
 export GSETTINGS_SCHEMA_DIR="${HERE}/usr/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
 exec "${HERE}/usr/bin/cineview.bin" "$@"
 EOF
-chmod +x "$APPDIR/AppRun"
 
 bundle_multimedia_and_libs "$APPDIR/usr"
+chmod -R u+rwX,go+rX,go-w "$APPDIR"
+chmod 0755 "$APPDIR/AppRun" "$APPDIR/usr/bin/cineview.bin"
 
 OUT_APPIMAGE="$ROOT/dist/appimage/Cineview-1.0.0-x86_64.AppImage"
 RUNTIME_FILE="$TOOLS_DIR/runtime-x86_64"
 if [[ -x "$APPIMAGETOOL" && -f "$RUNTIME_FILE" ]]; then
     ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run --no-appstream --runtime-file "$RUNTIME_FILE" "$APPDIR" "$OUT_APPIMAGE"
 else
-    echo "appimagetool missing, building C self-extracting AppImage fallback"
-    TAR_PAYLOAD="/tmp/cineview_appdir.tar.gz"
-    tar -czf "$TAR_PAYLOAD" -C "$APPDIR" .
-    gcc -O2 "$ROOT/packaging/appimage/selfextract_stub.c" -o /tmp/cineview_stub
-    STUB_SZ=$(stat -c%s /tmp/cineview_stub)
-    OFFSET=$((STUB_SZ + 1))
-    sed "s/__OFFSET__/$OFFSET/" "$ROOT/packaging/appimage/selfextract_stub.c" > /tmp/cineview_stub_off.c
-    gcc -O2 /tmp/cineview_stub_off.c -o /tmp/cineview_stub
-    STUB_SZ2=$(stat -c%s /tmp/cineview_stub)
-    OFFSET2=$((STUB_SZ2 + 1))
-    sed "s/__OFFSET__/$OFFSET2/" "$ROOT/packaging/appimage/selfextract_stub.c" > /tmp/cineview_stub_off.c
-    gcc -O2 /tmp/cineview_stub_off.c -o "$OUT_APPIMAGE"
+    echo "appimagetool missing, building hardened C self-extracting AppImage"
+    TAR_PAYLOAD="$WORK_TMP/cineview_appdir.tar.gz"
+    tar --owner=0 --group=0 --numeric-owner -czf "$TAR_PAYLOAD" -C "$APPDIR" .
+
+    STUB_BIN="$WORK_TMP/cineview_stub"
+    STUB_FLAGS=(-O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now)
+    OFFSET=0
+    for _ in 1 2 3; do
+        gcc "${STUB_FLAGS[@]}" -DPAYLOAD_OFFSET="${OFFSET}L" "$ROOT/packaging/appimage/selfextract_stub.c" -o "$STUB_BIN"
+        strip -s "$STUB_BIN"
+        NEW_SZ=$(stat -c%s "$STUB_BIN")
+        if [[ "$NEW_SZ" -eq "$OFFSET" ]]; then
+            break
+        fi
+        OFFSET="$NEW_SZ"
+    done
+
+    cp "$STUB_BIN" "$OUT_APPIMAGE"
     cat "$TAR_PAYLOAD" >> "$OUT_APPIMAGE"
-    chmod +x "$OUT_APPIMAGE"
+    chmod 0755 "$OUT_APPIMAGE"
 fi
 ls -lh "$OUT_APPIMAGE"
 
 echo "=== 3. Building Linux Flatpak Bundle (.flatpak) ==="
-FP_BUILD="/tmp/cineview_fp_build"
-FP_REPO="/tmp/cineview_fp_repo"
-rm -rf "$FP_BUILD" "$FP_REPO"
+FP_BUILD="$WORK_TMP/fp_build"
+FP_REPO="$WORK_TMP/fp_repo"
 
 flatpak build-init "$FP_BUILD" io.cineview.Cineview org.freedesktop.Platform org.freedesktop.Platform 26.08
 
@@ -160,7 +190,7 @@ mkdir -p "$FP_BUILD/files/bin" "$FP_BUILD/files/lib" "$FP_BUILD/files/share/cine
          "$FP_BUILD/files/share/icons/hicolor/scalable/apps"
 
 cp "$BIN" "$FP_BUILD/files/bin/cineview.bin"
-chmod +x "$FP_BUILD/files/bin/cineview.bin"
+chmod 0755 "$FP_BUILD/files/bin/cineview.bin"
 
 cat > "$FP_BUILD/files/bin/cineview" << 'EOF'
 #!/usr/bin/env sh
@@ -173,7 +203,7 @@ export LIBCAMERA_IPA_MODULE_PATH="/app/lib/libcamera/ipa"
 export GSETTINGS_SCHEMA_DIR="/app/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
 exec /app/bin/cineview.bin "$@"
 EOF
-chmod +x "$FP_BUILD/files/bin/cineview"
+chmod 0755 "$FP_BUILD/files/bin/cineview"
 
 cp "$ROOT/shared/sensors.json" "$ROOT/shared/lenses.json" "$FP_BUILD/files/share/cineview/"
 cp "$ROOT/shared/luts/"*.cube "$FP_BUILD/files/share/cineview/luts/"
@@ -182,6 +212,8 @@ cp "$ROOT/packaging/flatpak/io.cineview.Cineview.desktop" "$FP_BUILD/files/share
 cp "$ROOT/packaging/flatpak/io.cineview.Cineview.metainfo.xml" "$FP_BUILD/files/share/metainfo/io.cineview.Cineview.metainfo.xml"
 
 bundle_multimedia_and_libs "$FP_BUILD/files"
+chmod -R u+rwX,go+rX,go-w "$FP_BUILD/files"
+chmod 0755 "$FP_BUILD/files/bin/cineview" "$FP_BUILD/files/bin/cineview.bin"
 
 flatpak build-finish "$FP_BUILD" \
     --no-exports \

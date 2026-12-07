@@ -21,7 +21,9 @@ namespace cineview {
 struct CameraSourceInfo {
     std::string id;
     std::string display_name;
-    std::string pipeline_desc;
+    std::string factory_name;
+    std::string prop_name;
+    std::string dev_prop;
     bool is_simulator = false;
 };
 
@@ -33,28 +35,29 @@ struct VideoFrame {
 };
 
 inline std::string detect_host_device_name() {
-    auto read_trimmed = [](const char* path) -> std::string {
-        std::ifstream ifs(path);
-        if (!ifs) return {};
-        std::string s;
-        std::getline(ifs, s);
-        while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) {
-            s.pop_back();
-        }
-        return s;
-    };
+    const char* show_hw = std::getenv("CINEVIEW_SHOW_DEVICE_MODEL");
+    if (show_hw && std::strcmp(show_hw, "1") == 0) {
+        auto read_trimmed = [](const char* path) -> std::string {
+            std::ifstream ifs(path);
+            if (!ifs) return {};
+            std::string s;
+            std::getline(ifs, s);
+            while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) {
+                s.pop_back();
+            }
+            return s;
+        };
 
-    std::string vendor = read_trimmed("/sys/devices/virtual/dmi/id/sys_vendor");
-    std::string product = read_trimmed("/sys/devices/virtual/dmi/id/product_name");
-    if (!product.empty() && product != "To Be Filled By O.E.M.") {
-        if (!vendor.empty() && product.find(vendor) == std::string::npos) {
-            return vendor + " " + product;
+        std::string vendor = read_trimmed("/sys/devices/virtual/dmi/id/sys_vendor");
+        std::string product = read_trimmed("/sys/devices/virtual/dmi/id/product_name");
+        if (!product.empty() && product != "To Be Filled By O.E.M.") {
+            if (!vendor.empty() && product.find(vendor) == std::string::npos) {
+                return vendor + " " + product;
+            }
+            return product;
         }
-        return product;
     }
-    const char* host = g_get_host_name();
-    if (host && *host) return std::string(host) + " (Arch Linux)";
-    return "Arch Linux Workstation";
+    return "Linux Workstation";
 }
 
 inline void generate_studio_simulator_frame(int w, int h, double t_sec, std::vector<uint8_t>& out_rgba) {
@@ -192,13 +195,13 @@ public:
                             continue;
                         }
                         info.display_name += " [" + factory_name + "]";
+                        info.factory_name = factory_name;
                         if (!dev_prop.empty()) {
                             std::string prop_name = "device";
                             if (factory_name == "libcamerasrc") prop_name = "camera-name";
                             else if (factory_name == "pipewiresrc") prop_name = "path";
-                            info.pipeline_desc = factory_name + " " + prop_name + "=\"" + dev_prop + "\"";
-                        } else {
-                            info.pipeline_desc = factory_name;
+                            info.prop_name = std::move(prop_name);
+                            info.dev_prop = std::move(dev_prop);
                         }
                         sources_.push_back(std::move(info));
                     }
@@ -212,9 +215,9 @@ public:
 
         // Prioritize PipeWire and libcamera before raw V4L2 nodes (important on Surface/MIPI cameras)
         auto source_rank = [](const CameraSourceInfo& s) -> int {
-            if (s.pipeline_desc.rfind("pipewiresrc", 0) == 0) return 0;
-            if (s.pipeline_desc.rfind("libcamerasrc", 0) == 0) return 1;
-            if (s.pipeline_desc.rfind("v4l2src", 0) == 0) return 2;
+            if (s.factory_name == "pipewiresrc") return 0;
+            if (s.factory_name == "libcamerasrc") return 1;
+            if (s.factory_name == "v4l2src") return 2;
             return 3;
         };
         std::stable_sort(sources_.begin(), sources_.end(), [&](const CameraSourceInfo& a, const CameraSourceInfo& b) {
@@ -222,25 +225,27 @@ public:
         });
 
         bool has_pipewire = std::any_of(sources_.begin(), sources_.end(), [](const CameraSourceInfo& s) {
-            return s.pipeline_desc.rfind("pipewiresrc", 0) == 0;
+            return s.factory_name == "pipewiresrc";
         });
         bool has_libcamera = std::any_of(sources_.begin(), sources_.end(), [](const CameraSourceInfo& s) {
-            return s.pipeline_desc.rfind("libcamerasrc", 0) == 0;
+            return s.factory_name == "libcamerasrc";
         });
         if (!has_pipewire) {
-            sources_.insert(sources_.begin(), {"auto_pipewire", "PipeWire Camera (Auto)", "pipewiresrc", false});
+            sources_.insert(sources_.begin(), {"auto_pipewire", "PipeWire Camera (Auto)", "pipewiresrc", "", "", false});
         }
         if (!has_libcamera) {
             auto it = std::find_if(sources_.begin(), sources_.end(), [&](const CameraSourceInfo& s) {
                 return source_rank(s) >= 2;
             });
-            sources_.insert(it, {"auto_libcamera", "libcamera (Auto)", "libcamerasrc", false});
+            sources_.insert(it, {"auto_libcamera", "libcamera (Auto)", "libcamerasrc", "", "", false});
         }
 
         sources_.push_back({
             "simulator",
             "Cinema Studio Simulator (Test Scene)",
             "simulator",
+            "",
+            "",
             true
         });
     }
@@ -261,7 +266,7 @@ public:
             return true;
         }
 
-        if (start_gst_pipeline(active_source_.pipeline_desc)) {
+        if (start_gst_pipeline(active_source_)) {
             return true;
         }
 
@@ -310,23 +315,46 @@ public:
     }
 
 private:
-    bool start_gst_pipeline(const std::string& src_desc) {
-        if (!gst_initialized_) return false;
-        std::string launch = src_desc +
-            " ! videoconvert ! videoscale ! video/x-raw,format=RGBA,width=[640,1920],height=[360,1080] "
-            "! appsink name=sink max-buffers=2 drop=true emit-signals=true sync=false";
+    bool start_gst_pipeline(const CameraSourceInfo& src_info) {
+        if (!gst_initialized_ || src_info.factory_name.empty()) return false;
 
-        GError* err = nullptr;
-        GstElement* pipe = gst_parse_launch(launch.c_str(), &err);
-        if (err) {
-            g_error_free(err);
+        GstElement* pipe = gst_pipeline_new("cineview-pipeline");
+        GstElement* src = gst_element_factory_make(src_info.factory_name.c_str(), "src");
+        GstElement* conv = gst_element_factory_make("videoconvert", "conv");
+        GstElement* scale = gst_element_factory_make("videoscale", "scale");
+        GstElement* capsfilter = gst_element_factory_make("capsfilter", "caps");
+        GstElement* sink = gst_element_factory_make("appsink", "sink");
+
+        if (!pipe || !src || !conv || !scale || !capsfilter || !sink) {
             if (pipe) gst_object_unref(pipe);
+            if (src) gst_object_unref(src);
+            if (conv) gst_object_unref(conv);
+            if (scale) gst_object_unref(scale);
+            if (capsfilter) gst_object_unref(capsfilter);
+            if (sink) gst_object_unref(sink);
             return false;
         }
-        if (!pipe) return false;
 
-        GstElement* sink = gst_bin_get_by_name(GST_BIN(pipe), "sink");
-        if (!sink) {
+        if (!src_info.prop_name.empty() && !src_info.dev_prop.empty() &&
+            g_object_class_find_property(G_OBJECT_GET_CLASS(src), src_info.prop_name.c_str())) {
+            g_object_set(G_OBJECT(src), src_info.prop_name.c_str(), src_info.dev_prop.c_str(), nullptr);
+        }
+
+        GstCaps* caps = gst_caps_from_string("video/x-raw,format=RGBA,width=[640,1920],height=[360,1080]");
+        g_object_set(G_OBJECT(capsfilter), "caps", caps, nullptr);
+        gst_caps_unref(caps);
+
+        g_object_set(G_OBJECT(sink),
+                     "max-buffers", 2,
+                     "drop", TRUE,
+                     "emit-signals", TRUE,
+                     "sync", FALSE,
+                     nullptr);
+
+        gst_object_ref(sink);
+        gst_bin_add_many(GST_BIN(pipe), src, conv, scale, capsfilter, sink, nullptr);
+        if (!gst_element_link_many(src, conv, scale, capsfilter, sink, nullptr)) {
+            gst_object_unref(sink);
             gst_object_unref(pipe);
             return false;
         }
@@ -370,16 +398,23 @@ private:
                 int w = GST_VIDEO_INFO_WIDTH(&vinfo);
                 int h = GST_VIDEO_INFO_HEIGHT(&vinfo);
                 int stride = GST_VIDEO_INFO_PLANE_STRIDE(&vinfo, 0);
-                std::lock_guard<std::mutex> lock(self->frame_mutex_);
-                self->latest_.width = w;
-                self->latest_.height = h;
-                self->latest_.rgba.resize(static_cast<size_t>(w) * h * 4);
-                for (int y = 0; y < h; ++y) {
-                    std::memcpy(self->latest_.rgba.data() + static_cast<size_t>(y) * w * 4,
-                                map.data + static_cast<size_t>(y) * stride,
-                                static_cast<size_t>(w) * 4);
+                size_t row_bytes = (w > 0) ? static_cast<size_t>(w) * 4 : 0;
+                if (w > 0 && h > 0 && w <= 8192 && h <= 8192 &&
+                    stride > 0 && static_cast<size_t>(stride) >= row_bytes) {
+                    size_t required = static_cast<size_t>(h - 1) * static_cast<size_t>(stride) + row_bytes;
+                    if (map.size >= required) {
+                        std::lock_guard<std::mutex> lock(self->frame_mutex_);
+                        self->latest_.width = w;
+                        self->latest_.height = h;
+                        self->latest_.rgba.resize(static_cast<size_t>(w) * h * 4);
+                        for (int y = 0; y < h; ++y) {
+                            std::memcpy(self->latest_.rgba.data() + static_cast<size_t>(y) * row_bytes,
+                                        map.data + static_cast<size_t>(y) * static_cast<size_t>(stride),
+                                        row_bytes);
+                        }
+                        ++self->latest_.seq;
+                    }
                 }
-                ++self->latest_.seq;
                 gst_buffer_unmap(buf, &map);
             }
         }

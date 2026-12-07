@@ -50,3 +50,11 @@
 - **Android APK (Signed)**: `./scripts/build_android_apk.sh` (auto-downloads standalone Android SDK 34/Build-Tools into `.tools/android-sdk` on first run)
 - **iOS WebClip / PWA / Xcode Source**: `./scripts/build_ios_bundle.sh`
 - **iOS Native `.ipa`**: `./scripts/build_ios_ipa.sh` (run directly on macOS, or `./scripts/build_ios_ipa.sh user@mac-host` from Linux)
+
+---
+
+## License & Trademarks
+
+Released under the [MIT License](./LICENSE) — Copyright (c) 2026 Cineview Contributors.
+
+All third-party camera, sensor, lens, and film-stock product or company names referenced in optical profiles and LUT presets (including ARRI, Blackmagic Design, RED, Sony, Canon, Kodak, Cooke, Zeiss, Panavision, Leica, Angénieux, Atlas Lens Co., and IMAX) are trademarks or registered trademarks of their respective owners. They are used solely for nominative technical and optical framing reference; Cineview is an independent open-source project and is not affiliated with, sponsored by, or endorsed by any equipment manufacturer.

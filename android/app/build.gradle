@@ -16,12 +16,15 @@ android {
 
     signingConfigs {
         release {
-            def ksFile = rootProject.file("keystore/cineview-release.jks")
-            if (ksFile.exists()) {
+            def ksPath = System.getenv("CINEVIEW_KS_FILE") ?: "keystore/cineview-release.jks"
+            def ksFile = rootProject.file(ksPath)
+            def ksPass = System.getenv("CINEVIEW_KS_PASS")
+            def kPass = System.getenv("CINEVIEW_KEY_PASS")
+            if (ksFile.exists() && ksPass && kPass) {
                 storeFile ksFile
-                storePassword System.getenv("CINEVIEW_KS_PASS") ?: "${CINEVIEW_KS_PASS}"
+                storePassword ksPass
                 keyAlias System.getenv("CINEVIEW_KEY_ALIAS") ?: "cineview"
-                keyPassword System.getenv("CINEVIEW_KEY_PASS") ?: "${CINEVIEW_KS_PASS}"
+                keyPassword kPass
             }
         }
     }
@@ -29,8 +32,10 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            def ksFile = rootProject.file("keystore/cineview-release.jks")
-            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
+            def ksPath = System.getenv("CINEVIEW_KS_FILE") ?: "keystore/cineview-release.jks"
+            def ksFile = rootProject.file(ksPath)
+            def hasReleaseSigning = ksFile.exists() && System.getenv("CINEVIEW_KS_PASS") && System.getenv("CINEVIEW_KEY_PASS")
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
         }
     }
     compileOptions {

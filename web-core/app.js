@@ -71,10 +71,27 @@
     };
   }
 
+  const MAX_LUT_3D_SIZE = 129;
+  const MAX_LUT_1D_SIZE = 65536;
+  const MAX_LUT_FILE_BYTES = 64 * 1024 * 1024;
+  const MAX_LUT_TRIPLETS = MAX_LUT_3D_SIZE * MAX_LUT_3D_SIZE * MAX_LUT_3D_SIZE * 3;
+
+  function isValidLutDomain(dmin, dmax) {
+    for (let c = 0; c < 3; c++) {
+      if (!Number.isFinite(dmin[c]) || !Number.isFinite(dmax[c])) return false;
+      const span = dmax[c] - dmin[c];
+      if (!Number.isFinite(span) || span <= 1e-6) return false;
+    }
+    return true;
+  }
+
   function parseCubeLut(text, fallbackTitle) {
-    let title = fallbackTitle || "Custom LUT";
+    if (typeof text !== "string" || text.length > MAX_LUT_FILE_BYTES) return null;
+    let title = String(fallbackTitle || "Custom LUT").slice(0, 256);
     let size3d = 0;
     let size1d = 0;
+    let saw3d = false;
+    let saw1d = false;
     let domainMin = [0, 0, 0];
     let domainMax = [1, 1, 1];
     const values = [];
@@ -91,25 +108,31 @@
         if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) {
           t = t.slice(1, -1);
         }
-        if (t) title = t;
+        if (t) title = t.slice(0, 256);
         continue;
       }
       if (line.startsWith("LUT_3D_SIZE")) {
         size3d = parseInt(line.slice(11).trim(), 10) || 0;
+        if (size3d < 2 || size3d > MAX_LUT_3D_SIZE) return null;
+        saw3d = true;
         continue;
       }
       if (line.startsWith("LUT_1D_SIZE")) {
         size1d = parseInt(line.slice(11).trim(), 10) || 0;
+        if (size1d < 2 || size1d > MAX_LUT_1D_SIZE) return null;
+        saw1d = true;
         continue;
       }
       if (line.startsWith("DOMAIN_MIN")) {
         const p = line.slice(10).trim().split(/\s+/).map(Number);
-        if (p.length >= 3) domainMin = [p[0], p[1], p[2]];
+        if (p.length < 3 || !p.slice(0, 3).every(Number.isFinite)) return null;
+        domainMin = [p[0], p[1], p[2]];
         continue;
       }
       if (line.startsWith("DOMAIN_MAX")) {
         const p = line.slice(10).trim().split(/\s+/).map(Number);
-        if (p.length >= 3) domainMax = [p[0], p[1], p[2]];
+        if (p.length < 3 || !p.slice(0, 3).every(Number.isFinite)) return null;
+        domainMax = [p[0], p[1], p[2]];
         continue;
       }
       if (line.startsWith("LUT_")) continue;
@@ -119,13 +142,18 @@
         const r = parseFloat(parts[0]);
         const g = parseFloat(parts[1]);
         const b = parseFloat(parts[2]);
-        if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+        if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+          if (values.length + 3 > MAX_LUT_TRIPLETS) return null;
           values.push(r, g, b);
         }
       }
     }
 
-    if (size3d >= 2 && values.length >= size3d * size3d * size3d * 3) {
+    if ((saw3d && saw1d) || !isValidLutDomain(domainMin, domainMax)) {
+      return null;
+    }
+
+    if (size3d >= 2 && size3d <= MAX_LUT_3D_SIZE && values.length >= size3d * size3d * size3d * 3) {
       return {
         valid: true,
         title,
@@ -136,7 +164,7 @@
       };
     }
 
-    if (size1d >= 2 && values.length >= size1d * 3) {
+    if (size1d >= 2 && size1d <= MAX_LUT_1D_SIZE && values.length >= size1d * 3) {
       const N = 33;
       const data = new Float32Array(N * N * N * 3);
       const eval1d = (x, ch) => {
@@ -178,20 +206,25 @@
   }
 
   function sampleLutCpu(lut, r, g, b, intensity) {
-    if (!lut || !lut.valid || intensity <= 0.001) return [r, g, b];
+    if (!lut || !lut.valid || lut.size < 2 || intensity <= 0.001) return [r, g, b];
     const n = lut.size;
     const dmin = lut.domainMin;
     const dmax = lut.domainMax;
-    const nr = Math.min(1, Math.max(0, (r - dmin[0]) / Math.max(1e-5, dmax[0] - dmin[0]))) * (n - 1);
-    const ng = Math.min(1, Math.max(0, (g - dmin[1]) / Math.max(1e-5, dmax[1] - dmin[1]))) * (n - 1);
-    const nb = Math.min(1, Math.max(0, (b - dmin[2]) / Math.max(1e-5, dmax[2] - dmin[2]))) * (n - 1);
+    const normCh = (v, ch) => {
+      const span = dmax[ch] - dmin[ch];
+      const raw = Number.isFinite(span) && span > 1e-6 ? (v - dmin[ch]) / span : v;
+      return Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0;
+    };
+    const nr = normCh(r, 0) * (n - 1);
+    const ng = normCh(g, 1) * (n - 1);
+    const nb = normCh(b, 2) * (n - 1);
 
-    const r0 = Math.min(n - 1, Math.floor(nr));
-    const g0 = Math.min(n - 1, Math.floor(ng));
-    const b0 = Math.min(n - 1, Math.floor(nb));
-    const r1 = Math.min(n - 1, r0 + 1);
-    const g1 = Math.min(n - 1, g0 + 1);
-    const b1 = Math.min(n - 1, b0 + 1);
+    const r0 = Math.min(n - 1, Math.max(0, Math.floor(nr)));
+    const g0 = Math.min(n - 1, Math.max(0, Math.floor(ng)));
+    const b0 = Math.min(n - 1, Math.max(0, Math.floor(nb)));
+    const r1 = Math.min(n - 1, Math.max(0, r0 + 1));
+    const g1 = Math.min(n - 1, Math.max(0, g0 + 1));
+    const b1 = Math.min(n - 1, Math.max(0, b0 + 1));
     const tr = nr - r0;
     const tg = ng - g0;
     const tb = nb - b0;
@@ -1849,6 +1882,10 @@
     el.cubeFileInput.addEventListener("change", async () => {
       const file = el.cubeFileInput.files && el.cubeFileInput.files[0];
       if (!file) return;
+      if (file.size > MAX_LUT_FILE_BYTES) {
+        showToast(".cube file exceeds maximum allowed size (64 MB)");
+        return;
+      }
       const text = await file.text();
       const baseName = file.name.replace(/\.cube$/i, "");
       const parsed = parseCubeLut(text, baseName);

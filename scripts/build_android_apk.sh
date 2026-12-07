@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 0022
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS_DIR="${1:-$ROOT/.tools/android-sdk}"
@@ -53,8 +54,8 @@ rm -rf "$ROOT/android/app/src/main/assets/www"
 mkdir -p "$ROOT/android/app/src/main/assets/www"
 cp -a "$ROOT/web-core/." "$ROOT/android/app/src/main/assets/www/"
 
-BUILD_TMP="/tmp/cineview_apk_build"
-rm -rf "$BUILD_TMP"
+BUILD_TMP="$(mktemp -d -t cineview_apk_build.XXXXXX)"
+trap 'rm -rf "$BUILD_TMP"' EXIT
 mkdir -p "$BUILD_TMP/res_flat" "$BUILD_TMP/gen" "$BUILD_TMP/classes" "$BUILD_TMP/dex" "$ROOT/dist/android" "$ROOT/.tools"
 
 # Generate legacy-compatible manifest with package attribute & uses-sdk for manual aapt2 link
@@ -109,25 +110,51 @@ PYEOF
 
 "$ZIPALIGN" -f -p 4 "$BUILD_TMP/unaligned.apk" "$BUILD_TMP/aligned.apk"
 
-KEYSTORE="$ROOT/.tools/cineview-release.jks"
+KEYSTORE="${CINEVIEW_KS_FILE:-$ROOT/.tools/cineview-release.jks}"
+KEY_ALIAS="${CINEVIEW_KEY_ALIAS:-cineview}"
+PASS_FILE="$BUILD_TMP/ks.pass"
+KEY_PASS_FILE="$BUILD_TMP/key.pass"
+
+if [[ -n "${CINEVIEW_KS_PASS:-}" ]]; then
+    (umask 0077; printf '%s\n' "$CINEVIEW_KS_PASS" > "$PASS_FILE")
+    (umask 0077; printf '%s\n' "${CINEVIEW_KEY_PASS:-$CINEVIEW_KS_PASS}" > "$KEY_PASS_FILE")
+else
+    LOCAL_PASS_STORE="$ROOT/.tools/cineview-keystore.pass"
+    if [[ ! -f "$LOCAL_PASS_STORE" ]]; then
+        (
+            umask 0077
+            python3 -c 'import secrets; print(secrets.token_hex(24))' > "$LOCAL_PASS_STORE"
+        )
+    fi
+    chmod 600 "$LOCAL_PASS_STORE"
+    cp "$LOCAL_PASS_STORE" "$PASS_FILE"
+    cp "$LOCAL_PASS_STORE" "$KEY_PASS_FILE"
+    chmod 600 "$PASS_FILE" "$KEY_PASS_FILE"
+fi
+
 if [[ ! -f "$KEYSTORE" ]]; then
-    keytool -genkeypair \
-        -keystore "$KEYSTORE" \
-        -storepass ${CINEVIEW_KS_PASS} \
-        -keypass ${CINEVIEW_KS_PASS} \
-        -alias cineview \
-        -keyalg RSA \
-        -keysize 2048 \
-        -validity 10000 \
-        -dname "CN=Cineview, OU=Mobile, O=Cineview, L=Arch, S=Linux, C=US"
+    (
+        umask 0077
+        keytool -genkeypair \
+            -keystore "$KEYSTORE" \
+            -storepass:file "$PASS_FILE" \
+            -keypass:file "$KEY_PASS_FILE" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Cineview, OU=Mobile, O=Cineview, C=US"
+    )
+    chmod 600 "$KEYSTORE"
 fi
 
 OUT_APK="$ROOT/dist/android/Cineview-1.0.0.apk"
+rm -f "$OUT_APK" "${OUT_APK}.idsig"
 "$APKSIGNER" sign \
     --ks "$KEYSTORE" \
-    --ks-key-alias cineview \
-    --ks-pass pass:${CINEVIEW_KS_PASS} \
-    --key-pass pass:${CINEVIEW_KS_PASS} \
+    --ks-key-alias "$KEY_ALIAS" \
+    --ks-pass "file:$PASS_FILE" \
+    --key-pass "file:$KEY_PASS_FILE" \
     --out "$OUT_APK" \
     "$BUILD_TMP/aligned.apk"
 

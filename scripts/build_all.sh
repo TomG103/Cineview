@@ -34,7 +34,7 @@ echo "=== [1/4] Building Linux Binary & Packages ==="
 "$ROOT/scripts/build_linux_packages.sh"
 
 echo "=== [2/4] Running Linux Headless Self-Test ==="
-"$ROOT/dist/linux/cineview" --headless-self-test /tmp/cineview_build_verify
+"$ROOT/dist/linux/cineview" --headless-self-test
 
 echo "=== [3/4] Building Signed Android APK ==="
 "$ROOT/scripts/build_android_apk.sh"
